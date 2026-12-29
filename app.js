@@ -1,7 +1,8 @@
-// ===== صندوق‌یار v3.2 — ماژولار، Offline-First (تایم‌اوت ۳ ثانیه)، کاملاً خالی در شروع، بومی بله و ایتا =====
+// ===== صندوق‌یار v3.3 — ماژولار، Offline-First، بومی بله (کیف‌پول + لینک گروه + تعیین نوبت SHA-256) =====
 
 const API_BASE = 'https://sandoghyar.abalfazliraji.workers.dev';
 const API_TIMEOUT_MS = 3000;
+const INVOICE_TIMEOUT_MS = 6000;
 const STORAGE_KEY = 'sandoghyar_v3';
 
 // ===== Platform SDK Bootstrap (Bale / Eitaa / Browser) =====
@@ -31,6 +32,19 @@ function getInitData() {
   return '';
 }
 
+function getStartParam() {
+  const fromBale = window.Bale?.WebApp?.initDataUnsafe?.start_param;
+  if (fromBale) return String(fromBale).trim();
+  const fromEitaa = window.Eitaa?.WebApp?.initDataUnsafe?.start_param;
+  if (fromEitaa) return String(fromEitaa).trim();
+  try {
+    const qs = new URLSearchParams(window.location.search);
+    return String(qs.get('startapp') || qs.get('tgWebAppStartParam') || '').trim();
+  } catch {
+    return '';
+  }
+}
+
 const DEFAULT_STATE = {
   platform: NATIVE_PLATFORM || 'bale',
   darkMode: false,
@@ -58,6 +72,7 @@ function loadState() {
 }
 
 let state = loadState();
+let sharedClub = null;
 let currentView = 'ledger';
 let isSynced = false;
 let chartInstance = null;
@@ -70,23 +85,33 @@ function saveState() {
   } catch (e) {}
 }
 
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 // ===== Offline-First Backend API Helper (3s AbortController Timeout) =====
 async function apiFetch(path, options = {}) {
   const initData = getInitData();
-  if (!initData) return { ok: false, offline: true };
+  if (!options.publicEndpoint && !initData) return { ok: false, offline: true };
   const controller = new AbortController();
   const timeoutMs = options.timeoutMs || API_TIMEOUT_MS;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
+    const headers = {
+      'Content-Type': 'application/json',
+      'X-Platform': state.platform,
+      ...(options.headers || {}),
+    };
+    if (initData) headers['X-Init-Data'] = initData;
     const res = await fetch(`${API_BASE}${path}`, {
       method: options.method || 'GET',
       signal: controller.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Init-Data': initData,
-        'X-Platform': state.platform,
-        ...(options.headers || {}),
-      },
+      headers,
       body: options.body ? JSON.stringify(options.body) : undefined,
     });
     const data = await res.json().catch(() => ({ ok: false }));
@@ -112,22 +137,74 @@ function setSyncStatus(connected) {
   }
 }
 
+async function pushLocalClubsToServer() {
+  for (const club of state.clubs) {
+    await apiFetch('/api/clubs', {
+      method: 'POST',
+      body: {
+        id: club.id,
+        name: club.name,
+        amount_toman: club.amount,
+        total_rounds: club.totalRounds,
+        due_day: club.dueDay,
+        card_holder: club.cardHolder || '',
+        card_number: club.cardNumber || '',
+      },
+    });
+    if (Array.isArray(club.members) && club.members.length) {
+      await apiFetch('/api/members/bulk', {
+        method: 'POST',
+        body: {
+          club_id: club.id,
+          members: club.members.map((m) => ({ ...m, pre_won: Boolean(m.preWon) })),
+        },
+      });
+    }
+  }
+}
+
+async function loadStartParamClub() {
+  const startParam = getStartParam();
+  if (!/^club_[a-zA-Z0-9_-]{4,32}$/.test(startParam)) return;
+  const owned = state.clubs.find((c) => c.id === startParam);
+  if (owned) {
+    sharedClub = null;
+    state.activeClubId = owned.id;
+    saveState();
+    renderAll();
+    return;
+  }
+  const res = await apiFetch(`/api/public/clubs/${encodeURIComponent(startParam)}`, {
+    publicEndpoint: true,
+    timeoutMs: API_TIMEOUT_MS,
+  });
+  if (res && res.ok && res.club) {
+    sharedClub = { ...res.club, readOnly: true };
+    state.activeRound = 1;
+    renderAll();
+    toast(`نمای شفاف «${res.club.name}» باز شد`);
+  }
+}
+
 async function syncFromServer() {
   const initData = getInitData();
   if (!initData) {
     setSyncStatus(false);
+    await loadStartParamClub();
     return;
   }
   const res = await apiFetch('/api/state', { timeoutMs: API_TIMEOUT_MS });
   if (res && res.ok && Array.isArray(res.clubs)) {
-    if (res.clubs.length > 0 || state.clubs.length === 0) {
+    if (res.clubs.length > 0) {
       state.clubs = res.clubs;
-      if (state.clubs.length) {
-        const exists = state.clubs.some((c) => c.id === state.activeClubId);
-        if (!exists) state.activeClubId = state.clubs[0].id;
-      } else {
-        state.activeClubId = null;
-      }
+      const exists = state.clubs.some((c) => c.id === state.activeClubId);
+      if (!exists) state.activeClubId = state.clubs[0].id;
+      saveState();
+      renderAll();
+    } else if (state.clubs.length > 0) {
+      pushLocalClubsToServer();
+    } else {
+      state.activeClubId = null;
       saveState();
       renderAll();
     }
@@ -140,6 +217,7 @@ async function syncFromServer() {
   } else {
     setSyncStatus(false);
   }
+  await loadStartParamClub();
 }
 
 // ===== Utilities =====
@@ -203,8 +281,13 @@ async function sha256Hex(str) {
 }
 
 function getActiveClub() {
+  if (sharedClub) return sharedClub;
   if (!state.clubs.length) return null;
   return state.clubs.find((c) => c.id === state.activeClubId) || state.clubs[0];
+}
+
+function isReadOnlyView() {
+  return Boolean(sharedClub);
 }
 
 function getRoundPayments(club, r) {
@@ -254,6 +337,10 @@ function renderAll() {
       : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-transparent'
   }`;
 
+  // Read-only shared banner
+  const sharedBanner = document.getElementById('sharedViewBanner');
+  if (sharedBanner) sharedBanner.classList.toggle('hidden', !sharedClub);
+
   // Manage existing clubs list in Clubs tab
   const manageCard = document.getElementById('manageClubsCard');
   const manageList = document.getElementById('manageClubsList');
@@ -264,10 +351,10 @@ function renderAll() {
         (c) => `
       <div class="py-2.5 flex items-center justify-between gap-2">
         <div class="min-w-0">
-          <div class="text-xs font-black truncate">${c.name}</div>
+          <div class="text-xs font-black truncate">${esc(c.name)}</div>
           <div class="text-[11px] text-slate-500">${fmt(c.members.length)} عضو • ${fmt(c.totalRounds)} دور • سهم ${fmt(c.amount)} ت</div>
         </div>
-        <button data-delete-club="${c.id}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950 text-rose-600 dark:text-rose-400 text-[11px] font-bold shrink-0">حذف</button>
+        <button data-delete-club="${esc(c.id)}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950 text-rose-600 dark:text-rose-400 text-[11px] font-bold shrink-0">حذف</button>
       </div>`
       )
       .join('');
@@ -290,6 +377,7 @@ function renderAll() {
   }
 
   const club = getActiveClub();
+  const readOnly = isReadOnlyView();
   const sw = document.getElementById('clubSwitcher');
   const emptyCard = document.getElementById('emptyStateCard');
   const ledgerContent = document.getElementById('ledgerContent');
@@ -315,30 +403,42 @@ function renderAll() {
   analyticsContent.classList.remove('hidden');
   shareContent.classList.remove('hidden');
 
+  // Toggle manager-only controls in read-only mode
+  const memberManageBtns = document.getElementById('memberManageBtns');
+  if (memberManageBtns) memberManageBtns.classList.toggle('hidden', readOnly);
+  const drawControlCard = document.getElementById('drawControlCard');
+  if (drawControlCard) drawControlCard.classList.toggle('hidden', readOnly);
+  const subscriptionCard = document.getElementById('subscriptionCard');
+  if (subscriptionCard) subscriptionCard.classList.toggle('hidden', readOnly);
+
   const rPay = getRoundPayments(club, state.activeRound);
   const wonIds = getWonIds(club);
 
   // Club Switcher
-  sw.innerHTML = state.clubs
-    .map(
-      (c) =>
-        `<button data-club="${c.id}" class="px-3.5 py-1.5 rounded-full text-xs whitespace-nowrap transition ${
-          c.id === club.id
-            ? 'bg-white text-teal-800 font-black shadow-sm'
-            : 'bg-white/15 text-white/95 hover:bg-white/25 font-semibold'
-        }">${c.name}</button>`
-    )
-    .join('');
-  sw.querySelectorAll('button').forEach((b) =>
-    b.addEventListener('click', () => {
-      state.activeClubId = b.dataset.club;
-      state.activeRound = 1;
-      lastDraw = null;
-      document.getElementById('winnerActions').classList.add('hidden');
-      saveState();
-      renderAll();
-    })
-  );
+  if (readOnly) {
+    sw.innerHTML = `<span class="px-3.5 py-1.5 rounded-full text-xs bg-white text-teal-800 font-black shadow-sm whitespace-nowrap">${esc(club.name)} (نمای عضو)</span>`;
+  } else {
+    sw.innerHTML = state.clubs
+      .map(
+        (c) =>
+          `<button data-club="${esc(c.id)}" class="px-3.5 py-1.5 rounded-full text-xs whitespace-nowrap transition ${
+            c.id === club.id
+              ? 'bg-white text-teal-800 font-black shadow-sm'
+              : 'bg-white/15 text-white/95 hover:bg-white/25 font-semibold'
+          }">${esc(c.name)}</button>`
+      )
+      .join('');
+    sw.querySelectorAll('button').forEach((b) =>
+      b.addEventListener('click', () => {
+        state.activeClubId = b.dataset.club;
+        state.activeRound = 1;
+        lastDraw = null;
+        document.getElementById('winnerActions').classList.add('hidden');
+        saveState();
+        renderAll();
+      })
+    );
+  }
 
   // KPIs
   const totalShares = club.members.reduce((s, m) => s + Number(m.shares || 1), 0);
@@ -369,10 +469,11 @@ function renderAll() {
   document.getElementById('activeClubMeta').textContent = `${fmt(club.members.length)} عضو • ${fmt(totalShares)} سهم • هر سهم ${fmt(club.amount)} تومان`;
   document.getElementById('progressFill').style.width = `${pct}%`;
   document.getElementById('progressText').textContent = `${fmt(paidCount)} از ${fmt(club.members.length)} عضو پرداخت کرده‌اند (${fmt(pct)}٪)`;
-  document.getElementById('cardNumPreview').textContent = club.cardNumber ? `کارت: ${club.cardNumber}` : 'ثبت شماره کارت';
+  document.getElementById('cardNumPreview').textContent = club.cardNumber ? `کارت: ${club.cardNumber}` : (readOnly ? 'بدون شماره کارت' : 'ثبت شماره کارت');
 
   const statusTag = document.getElementById('roundStatusTag');
-  if (state.platform === 'eitaa') statusTag.textContent = 'نسخه رایگان ایتا';
+  if (readOnly) statusTag.textContent = 'نمای شفاف عضو';
+  else if (state.platform === 'eitaa') statusTag.textContent = 'نسخه رایگان ایتا';
   else if (club.unlocked) statusTag.textContent = 'اشتراک نامحدود فعال';
   else statusTag.textContent = state.activeRound <= 3 ? `رایگان (دور ${fmt(state.activeRound)} از ۳)` : 'نیازمند ارتقا';
 
@@ -434,57 +535,69 @@ function renderAll() {
           <div class="py-3 flex items-center justify-between gap-2">
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="text-xs sm:text-sm font-bold truncate">${m.name}</span>
-                ${isWon ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300">برنده شده</span>' : ''}
+                <span class="text-xs sm:text-sm font-bold truncate">${esc(m.name)}</span>
+                ${isWon ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300">وام گرفته</span>' : ''}
               </div>
               <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-2 flex-wrap">
                 <span>${fmt(m.shares || 1)} سهم • ${fmt(due)} ت</span>
-                ${isPaid && rec.ref ? `<span class="text-emerald-600 dark:text-emerald-400 font-mono text-[10px]">${rec.method || ''} #${rec.ref}</span>` : ''}
+                ${isPaid && rec.ref ? `<span class="text-emerald-600 dark:text-emerald-400 font-mono text-[10px]">${esc(rec.method || '')} #${esc(rec.ref)}</span>` : ''}
               </div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               ${
-                !isPaid
-                  ? `<button data-remind="${m.id}" title="کپی پیام یادآور قسط" class="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 hover:bg-amber-100 flex items-center justify-center"><i data-lucide="send" class="w-3.5 h-3.5"></i></button>`
+                !readOnly && !isPaid
+                  ? `<button data-remind="${esc(m.id)}" title="کپی پیام یادآور قسط" class="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 hover:bg-amber-100 flex items-center justify-center"><i data-lucide="send" class="w-3.5 h-3.5"></i></button>`
                   : ''
               }
-              <button data-edit-member="${m.id}" title="ویرایش عضو" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white flex items-center justify-center"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-              <button data-pay-member="${m.id}" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${
-          isPaid
-            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-            : 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
-        }">
-                ${isPaid ? '✓ پرداخت شد' : 'ثبت قسط'}
-              </button>
+              ${
+                !readOnly
+                  ? `<button data-edit-member="${esc(m.id)}" title="ویرایش عضو" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white flex items-center justify-center"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>`
+                  : ''
+              }
+              ${
+                readOnly
+                  ? `<span class="px-3 py-1.5 rounded-xl text-xs font-extrabold ${
+                      isPaid
+                        ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                        : 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                    }">${isPaid ? '✓ پرداخت شد' : 'معوقه'}</span>`
+                  : `<button data-pay-member="${esc(m.id)}" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${
+                      isPaid
+                        ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                        : 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                    }">${isPaid ? '✓ پرداخت شد' : 'ثبت قسط'}</button>`
+              }
             </div>
           </div>`;
       })
       .join('');
   }
 
-  ml.querySelectorAll('[data-pay-member]').forEach((b) => b.addEventListener('click', () => openPayModal(b.dataset.payMember)));
-  ml.querySelectorAll('[data-edit-member]').forEach((b) => b.addEventListener('click', () => openMemberModal(b.dataset.editMember)));
-  ml.querySelectorAll('[data-remind]').forEach((b) =>
-    b.addEventListener('click', () => {
-      const m = club.members.find((x) => x.id === b.dataset.remind);
-      if (!m) return;
-      const due = Math.round(Number(m.shares || 1) * club.amount);
-      const msg = `سلام ${m.name} عزیز\nیادآوری قسط دور ${fmt(state.activeRound)} «${club.name}»\nمبلغ سهم شما: ${fmt(due)} تومان\nشماره کارت: ${
-        club.cardNumber || 'در گروه اعلام شده'
-      } (${club.cardHolder || 'مدیر صندوق'})\nلطفاً پس از واریز فیش را ارسال فرمایید.`;
-      copyText(msg, `پیام یادآور برای ${m.name} کپی شد`);
-    })
-  );
+  if (!readOnly) {
+    ml.querySelectorAll('[data-pay-member]').forEach((b) => b.addEventListener('click', () => openPayModal(b.dataset.payMember)));
+    ml.querySelectorAll('[data-edit-member]').forEach((b) => b.addEventListener('click', () => openMemberModal(b.dataset.editMember)));
+    ml.querySelectorAll('[data-remind]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const m = club.members.find((x) => x.id === b.dataset.remind);
+        if (!m) return;
+        const due = Math.round(Number(m.shares || 1) * club.amount);
+        const msg = `سلام ${m.name} عزیز\nیادآوری قسط دور ${fmt(state.activeRound)} «${club.name}»\nمبلغ سهم شما: ${fmt(due)} تومان\nشماره کارت: ${
+          club.cardNumber || 'در گروه اعلام شده'
+        } (${club.cardHolder || 'مدیر صندوق'})\nلطفاً پس از واریز فیش را ارسال فرمایید.`;
+        copyText(msg, `پیام یادآور برای ${m.name} کپی شد`);
+      })
+    );
+  }
 
   // Draw section
   const onlyPaid = document.getElementById('onlyPaidEligibleChk').checked;
   const eligible = club.members.filter((m) => !wonIds.has(m.id) && (!onlyPaid || rPay[m.id]?.paid));
   document.getElementById('eligibleCountBadge').textContent = `${fmt(eligible.length)} نفر مجاز`;
-  document.getElementById('drawStageLabel').textContent = `قرعه‌کشی دور ${fmt(state.activeRound)} — ${club.name}`;
+  document.getElementById('drawStageLabel').textContent = `تعیین نوبت دور ${fmt(state.activeRound)} — ${club.name}`;
 
   const dh = document.getElementById('drawHistoryList');
   if (!club.draws.length) {
-    dh.innerHTML = `<div class="text-xs text-slate-400 py-4 text-center">هنوز قرعه‌کشی ثبت نشده است.</div>`;
+    dh.innerHTML = `<div class="text-xs text-slate-400 py-4 text-center">هنوز نوبتی ثبت نشده است.</div>`;
   } else {
     dh.innerHTML = club.draws
       .slice()
@@ -493,12 +606,16 @@ function renderAll() {
         (d) => `
       <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between gap-2">
         <div class="min-w-0">
-          <div class="text-xs font-black">دور ${fmt(d.round)}: ${d.winnerName} <span class="text-emerald-600 dark:text-emerald-400">(${fmt(d.amount)} ت)</span></div>
-          <div class="text-[10px] font-mono text-slate-400 truncate mt-0.5" dir="ltr">SHA-256: ${(d.hash || '').slice(0, 20)}...</div>
+          <div class="text-xs font-black">دور ${fmt(d.round)}: ${esc(d.winnerName)} <span class="text-emerald-600 dark:text-emerald-400">(${fmt(d.amount)} ت)</span></div>
+          <div class="text-[10px] font-mono text-slate-400 truncate mt-0.5" dir="ltr">SHA-256: ${esc((d.hash || '').slice(0, 20))}...</div>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button data-load-verify="${d.round}" class="px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300 text-[10px] font-bold">راستی‌آزمایی</button>
-          <button data-undo-draw="${d.round}" title="حذف نتیجه این دور" class="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950 text-rose-600 dark:text-rose-400"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+          ${
+            !readOnly
+              ? `<button data-undo-draw="${d.round}" title="حذف نتیجه این دور" class="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950 text-rose-600 dark:text-rose-400"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>`
+              : ''
+          }
         </div>
       </div>`
       )
@@ -512,16 +629,18 @@ function renderAll() {
         document.getElementById('runVerifyBtn').click();
       })
     );
-    dh.querySelectorAll('[data-undo-draw]').forEach((b) =>
-      b.addEventListener('click', () => {
-        const r = Number(b.dataset.undoDraw);
-        club.draws = club.draws.filter((x) => x.round !== r);
-        saveState();
-        renderAll();
-        toast(`نتیجه قرعه‌کشی دور ${fmt(r)} حذف شد`);
-        if (isSynced) apiFetch(`/api/draw?club_id=${encodeURIComponent(club.id)}&round_num=${r}`, { method: 'DELETE' });
-      })
-    );
+    if (!readOnly) {
+      dh.querySelectorAll('[data-undo-draw]').forEach((b) =>
+        b.addEventListener('click', () => {
+          const r = Number(b.dataset.undoDraw);
+          club.draws = club.draws.filter((x) => x.round !== r);
+          saveState();
+          renderAll();
+          toast(`نتیجه دور ${fmt(r)} حذف شد`);
+          if (isSynced) apiFetch(`/api/draw?club_id=${encodeURIComponent(club.id)}&round_num=${r}`, { method: 'DELETE' });
+        })
+      );
+    }
   }
 
   // Share & Plan
@@ -607,7 +726,7 @@ function renderAnalytics(club) {
   for (let r = 1; r <= maxCols; r++) html += `<th class="py-2 px-1.5 text-center">د${fmt(r)}</th>`;
   html += `</tr></thead><tbody class="divide-y divide-slate-100 dark:divide-slate-800">`;
   club.members.forEach((m) => {
-    html += `<tr><td class="py-2 pl-2 font-bold whitespace-nowrap sticky right-0 bg-white dark:bg-slate-900">${m.name}</td>`;
+    html += `<tr><td class="py-2 pl-2 font-bold whitespace-nowrap sticky right-0 bg-white dark:bg-slate-900">${esc(m.name)}</td>`;
     for (let r = 1; r <= maxCols; r++) {
       const paid = !!club.payments[String(r)]?.[m.id]?.paid;
       const isWinRound = wonMap.get(m.id) === r;
@@ -623,6 +742,7 @@ function renderAnalytics(club) {
 
 // ===== Modals =====
 function openMemberModal(memberId = null) {
+  if (isReadOnlyView()) return;
   const club = getActiveClub();
   if (!club) return;
   const m = memberId ? club.members.find((x) => x.id === memberId) : null;
@@ -637,6 +757,7 @@ function openMemberModal(memberId = null) {
 }
 
 function openPayModal(memberId) {
+  if (isReadOnlyView()) return;
   const club = getActiveClub();
   if (!club) return;
   const m = club.members.find((x) => x.id === memberId);
@@ -656,11 +777,21 @@ document.querySelectorAll('[data-close-modal]').forEach((b) =>
   })
 );
 
+document.getElementById('exitSharedViewBtn')?.addEventListener('click', () => {
+  sharedClub = null;
+  state.activeRound = 1;
+  renderAll();
+  toast('بازگشت به صندوق‌های شما');
+});
+
 document.getElementById('openAddMemberBtn').addEventListener('click', () => openMemberModal(null));
-document.getElementById('openBulkAddBtn').addEventListener('click', () => document.getElementById('bulkModal').classList.remove('hidden'));
+document.getElementById('openBulkAddBtn').addEventListener('click', () => {
+  if (!isReadOnlyView()) document.getElementById('bulkModal').classList.remove('hidden');
+});
 document.getElementById('emptyCreateClubBtn').addEventListener('click', () => switchView('clubs'));
 
 document.getElementById('saveMemberModalBtn').addEventListener('click', () => {
+  if (isReadOnlyView()) return;
   const name = document.getElementById('mNameInput').value.trim();
   const shares = Math.min(5, Math.max(0.5, Number(document.getElementById('mSharesInput').value) || 1));
   const phone = document.getElementById('mPhoneInput').value.trim();
@@ -705,6 +836,7 @@ document.getElementById('saveMemberModalBtn').addEventListener('click', () => {
 });
 
 document.getElementById('deleteMemberModalBtn').addEventListener('click', () => {
+  if (isReadOnlyView()) return;
   const editId = document.getElementById('editMemberId').value;
   const club = getActiveClub();
   if (!club) return;
@@ -719,6 +851,7 @@ document.getElementById('deleteMemberModalBtn').addEventListener('click', () => 
 });
 
 document.getElementById('saveBulkBtn').addEventListener('click', () => {
+  if (isReadOnlyView()) return;
   const lines = document.getElementById('bulkNamesInput').value.split('\n').map((s) => s.trim()).filter(Boolean);
   if (!lines.length) return toast('حداقل یک نام وارد کنید');
   const club = getActiveClub();
@@ -742,6 +875,7 @@ document.getElementById('saveBulkBtn').addEventListener('click', () => {
 });
 
 document.getElementById('confirmPaidBtn').addEventListener('click', () => {
+  if (isReadOnlyView()) return;
   const club = getActiveClub();
   if (!club) return;
   const id = document.getElementById('payMemberId').value;
@@ -766,6 +900,7 @@ document.getElementById('confirmPaidBtn').addEventListener('click', () => {
 });
 
 document.getElementById('markUnpaidBtn').addEventListener('click', () => {
+  if (isReadOnlyView()) return;
   const club = getActiveClub();
   if (!club) return;
   const id = document.getElementById('payMemberId').value;
@@ -819,7 +954,8 @@ document.getElementById('themeToggleBtn').addEventListener('click', () => {
 });
 document.getElementById('copyCardNumBtn').addEventListener('click', () => {
   const club = getActiveClub();
-  if (!club || !club.cardNumber) return switchView('clubs');
+  if (!club) return;
+  if (!club.cardNumber) return isReadOnlyView() ? toast('شماره کارتی ثبت نشده است') : switchView('clubs');
   copyText(club.cardNumber, 'شماره کارت مدیر صندوق کپی شد');
 });
 document.getElementById('quickReminderBtn').addEventListener('click', () => {
@@ -841,7 +977,7 @@ document.getElementById('quickReminderBtn').addEventListener('click', () => {
 
 // ===== Provably Fair Animated Draw (Offline-First safe) =====
 document.getElementById('runDrawBtn').addEventListener('click', async () => {
-  if (isDrawing) return;
+  if (isDrawing || isReadOnlyView()) return;
   const club = getActiveClub();
   if (!club) return;
   const rPay = getRoundPayments(club, state.activeRound);
@@ -849,8 +985,8 @@ document.getElementById('runDrawBtn').addEventListener('click', async () => {
   const onlyPaid = document.getElementById('onlyPaidEligibleChk').checked;
   const eligible = club.members.filter((m) => !wonIds.has(m.id) && (!onlyPaid || rPay[m.id]?.paid));
 
-  if (club.draws.some((d) => d.round === state.activeRound)) return toast('برای این دور قبلاً قرعه‌کشی انجام شده است');
-  if (!eligible.length) return toast('هیچ عضو مجازی برای قرعه‌کشی باقی نمانده است');
+  if (club.draws.some((d) => d.round === state.activeRound)) return toast('برای این دور قبلاً تعیین نوبت انجام شده است');
+  if (!eligible.length) return toast('هیچ عضو مجازی برای تعیین نوبت باقی نمانده است');
   if (state.platform === 'bale' && state.activeRound > 3 && !club.unlocked) {
     switchView('share');
     return toast('برای دور ۴ به بعد، اشتراک صندوق را با کیف‌پول بله فعال کنید');
@@ -901,7 +1037,7 @@ document.getElementById('runDrawBtn').addEventListener('click', async () => {
       clearInterval(interval);
       slotEl.classList.remove('slot-rolling');
       slotEl.textContent = `🏆 ${finalDraw.winnerName}`;
-      document.getElementById('drawStageSub').textContent = `مبلغ وام: ${fmt(finalDraw.amount)} تومان • تاییدشده با SHA-256`;
+      document.getElementById('drawStageSub').textContent = `مبلغ وام قرض‌الحسنه: ${fmt(finalDraw.amount)} تومان • تاییدشده با SHA-256`;
       lastDraw = finalDraw;
       club.draws.push(lastDraw);
       saveState();
@@ -913,7 +1049,7 @@ document.getElementById('runDrawBtn').addEventListener('click', async () => {
       } catch (e) {}
       haptic();
       isDrawing = false;
-      toast(`مبارک باشه! برنده دور ${fmt(lastDraw.round)}: ${lastDraw.winnerName}`);
+      toast(`نوبت وام دور ${fmt(lastDraw.round)}: ${lastDraw.winnerName}`);
     }
   }, 75);
 });
@@ -946,13 +1082,13 @@ function drawWinnerCanvas() {
 
   ctx.fillStyle = '#f59e0b';
   ctx.beginPath();
-  ctx.roundRect(350, 96, 380, 52, 26);
+  ctx.roundRect(320, 96, 440, 52, 26);
   ctx.fill();
 
   ctx.textAlign = 'center';
   ctx.fillStyle = '#0f172a';
   ctx.font = 'bold 26px Vazirmatn, Tahoma, sans-serif';
-  ctx.fillText(`نتیجه رسمی قرعه‌کشی دور ${fmt(lastDraw.round)}`, 540, 132);
+  ctx.fillText(`تعیین نوبت وام قرض‌الحسنه دور ${fmt(lastDraw.round)}`, 540, 132);
 
   ctx.fillStyle = '#64748b';
   ctx.font = 'bold 30px Vazirmatn, Tahoma, sans-serif';
@@ -997,10 +1133,10 @@ document.getElementById('copyProofBtn').addEventListener('click', () => {
   if (!lastDraw) return;
   const club = getActiveClub();
   if (!club) return;
-  const txt = `نتیجه رسمی قرعه‌کشی دور ${fmt(lastDraw.round)} (${club.name})\nبرنده: ${lastDraw.winnerName}\nمبلغ وام: ${fmt(
+  const txt = `نتیجه رسمی تعیین نوبت وام دور ${fmt(lastDraw.round)} (${club.name})\nبرنده نوبت: ${lastDraw.winnerName}\nمبلغ وام قرض‌الحسنه: ${fmt(
     lastDraw.amount
   )} تومان\nکد اثبات شفاف (SHA-256):\n${lastDraw.hash.slice(0, 24)}\nمشاهده دفترچه صندوق: https://ble.ir/AdminITbot?startapp=${club.id}`;
-  copyText(txt, 'گزارش کامل قرعه‌کشی کپی شد');
+  copyText(txt, 'گزارش کامل تعیین نوبت کپی شد');
 });
 
 // Independent SHA-256 Verifier
@@ -1040,6 +1176,7 @@ document.getElementById('createClubBtn').addEventListener('click', () => {
     draws: [],
   };
 
+  sharedClub = null;
   state.clubs.unshift(newClub);
   state.activeClubId = newId;
   state.activeRound = 1;
@@ -1101,6 +1238,7 @@ document.getElementById('importJsonInput').addEventListener('change', (e) => {
     try {
       const parsed = JSON.parse(reader.result);
       if (!parsed || !Array.isArray(parsed.clubs)) throw new Error('invalid');
+      sharedClub = null;
       state = { ...DEFAULT_STATE, ...parsed, platform: NATIVE_PLATFORM || parsed.platform || 'bale' };
       saveState();
       renderAll();
@@ -1134,13 +1272,13 @@ document.getElementById('copyGroupIntroBtn').addEventListener('click', () => {
     state.platform === 'eitaa'
       ? `لینک ورود در ایتا: https://eitaa.com/sandoghyar_app/app?startapp=${club.id}`
       : `لینک ورود در بله: https://ble.ir/AdminITbot?startapp=${club.id}`;
-  const txt = `سلام دوستان عزیز\nدفترچه اقساط و قرعه‌کشی شفاف «${club.name}» روی صندوق‌یار فعال شد!\nبدون نیاز به نصب هیچ برنامه‌ای می‌توانید وضعیت قسط و قرعه‌کشی را ببینید:\n${linkLine}`;
+  const txt = `سلام دوستان عزیز\nدفترچه اقساط و تعیین نوبت وام قرض‌الحسنه «${club.name}» روی صندوق‌یار فعال شد!\nبدون نیاز به نصب هیچ برنامه‌ای می‌توانید وضعیت قسط و اصالت نوبت‌ها را ببینید:\n${linkLine}`;
   copyText(txt, 'متن معرفی گروه کپی شد');
 });
 
 // ===== Real Bale Wallet Subscription =====
 async function verifyClubUnlockStatus(club) {
-  await apiFetch('/api/poll', { timeoutMs: API_TIMEOUT_MS });
+  await apiFetch('/api/poll', { publicEndpoint: true, timeoutMs: API_TIMEOUT_MS });
   const st = await apiFetch(`/api/clubs/${encodeURIComponent(club.id)}/status`, { timeoutMs: API_TIMEOUT_MS });
   if (st && st.ok && st.unlocked) {
     club.unlocked = true;
@@ -1155,7 +1293,17 @@ async function verifyClubUnlockStatus(club) {
   return false;
 }
 
+async function pollUntilUnlocked(club, maxAttempts = 5, intervalMs = 2000) {
+  for (let i = 0; i < maxAttempts; i++) {
+    const ok = await verifyClubUnlockStatus(club);
+    if (ok) return true;
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+  return false;
+}
+
 document.getElementById('upgradeBtn').addEventListener('click', async () => {
+  if (isReadOnlyView()) return;
   const club = getActiveClub();
   if (!club) return;
   if (state.platform === 'eitaa') return toast('در نسخه ایتا همه امکانات رایگان است');
@@ -1170,8 +1318,14 @@ document.getElementById('upgradeBtn').addEventListener('click', async () => {
 
   const res = await apiFetch('/api/bale/invoice', {
     method: 'POST',
-    timeoutMs: API_TIMEOUT_MS,
-    body: { club_id: club.id },
+    timeoutMs: INVOICE_TIMEOUT_MS,
+    body: {
+      club_id: club.id,
+      club_name: club.name,
+      amount_toman: club.amount,
+      total_rounds: club.totalRounds,
+      due_day: club.dueDay,
+    },
   });
 
   btn.disabled = false;
@@ -1187,15 +1341,20 @@ document.getElementById('upgradeBtn').addEventListener('click', async () => {
   if (res.ok && res.mode === 'link' && res.invoice_url) {
     checkBtn.classList.remove('hidden');
     if (window.Bale?.WebApp?.openInvoice) {
-      window.Bale.WebApp.openInvoice(res.invoice_url, async (status) => {
-        if (status === 'paid') {
-          toast('در حال تایید نهایی پرداخت...');
-          setTimeout(() => verifyClubUnlockStatus(club), 1200);
-        } else if (status === 'cancelled') {
-          toast('پرداخت لغو شد');
-        }
-      });
-    } else if (window.Bale?.WebApp?.openLink) {
+      try {
+        window.Bale.WebApp.openInvoice(res.invoice_url, async (status) => {
+          if (status === 'paid') {
+            toast('در حال تایید نهایی پرداخت...');
+            const done = await pollUntilUnlocked(club, 5, 2000);
+            if (!done) toast('اگر پرداخت انجام شده، چند ثانیه بعد روی «بررسی وضعیت پرداخت» بزنید.');
+          } else if (status === 'cancelled') {
+            toast('پرداخت لغو شد');
+          }
+        });
+        return;
+      } catch (e) {}
+    }
+    if (window.Bale?.WebApp?.openLink) {
       window.Bale.WebApp.openLink(res.invoice_url);
       toast('درگاه کیف‌پول بله باز شد. پس از پرداخت روی بررسی وضعیت بزنید.');
     } else {
