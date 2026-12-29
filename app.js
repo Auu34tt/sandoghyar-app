@@ -1,8 +1,8 @@
-// ===== صندوق‌یار v3.3 — ماژولار، Offline-First، بومی بله (کیف‌پول + لینک گروه + تعیین نوبت SHA-256) =====
+// ===== صندوق‌یار v3.4 — ماژولار، Offline-First، بومی بله (کیف‌پول + لینک گروه + تعیین نوبت SHA-256) =====
 
 const API_BASE = 'https://sandoghyar.abalfazliraji.workers.dev';
-const API_TIMEOUT_MS = 3000;
-const INVOICE_TIMEOUT_MS = 6000;
+const API_TIMEOUT_MS = 8000;
+const INVOICE_TIMEOUT_MS = 20000;
 const STORAGE_KEY = 'sandoghyar_v3';
 
 // ===== Platform SDK Bootstrap (Bale / Eitaa / Browser) =====
@@ -94,7 +94,7 @@ function esc(str) {
     .replace(/'/g, '&#39;');
 }
 
-// ===== Offline-First Backend API Helper (3s AbortController Timeout) =====
+// ===== Offline-First Backend API Helper (AbortController Timeout) =====
 async function apiFetch(path, options = {}) {
   const initData = getInitData();
   if (!options.publicEndpoint && !initData) return { ok: false, offline: true };
@@ -248,7 +248,7 @@ function toast(msg) {
   toast._t = setTimeout(() => {
     box.classList.remove('opacity-100');
     box.classList.add('opacity-0');
-  }, 2800);
+  }, 3600);
 }
 
 function copyText(text, successMsg) {
@@ -1278,7 +1278,7 @@ document.getElementById('copyGroupIntroBtn').addEventListener('click', () => {
 
 // ===== Real Bale Wallet Subscription =====
 async function verifyClubUnlockStatus(club) {
-  await apiFetch('/api/poll', { publicEndpoint: true, timeoutMs: API_TIMEOUT_MS });
+  await apiFetch('/api/poll', { publicEndpoint: true, timeoutMs: INVOICE_TIMEOUT_MS });
   const st = await apiFetch(`/api/clubs/${encodeURIComponent(club.id)}/status`, { timeoutMs: API_TIMEOUT_MS });
   if (st && st.ok && st.unlocked) {
     club.unlocked = true;
@@ -1369,7 +1369,7 @@ document.getElementById('upgradeBtn').addEventListener('click', async () => {
   }
 
   if (res.timedOut || res.networkError) {
-    return toast('سرور پرداخت فعلاً در دسترس نیست (بدون تغییر در داده‌های شما).');
+    return toast('اتصال به سرور پرداخت برقرار نشد. می‌توانید دستور /pay را مستقیم در چت @AdminITbot بفرستید.');
   }
 
   toast(res.message || 'خطا در ایجاد فاکتور کیف‌پول بله');
