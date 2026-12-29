@@ -47,8 +47,8 @@
               <h1 class="text-base font-black tracking-tight">صندوق‌یار</h1>
               <span id="platformBadge" class="text-[10px] font-bold bg-white/20 border border-white/25 px-2 py-0.5 rounded-full">بله</span>
               <span id="syncBadge" class="text-[10px] font-semibold bg-black/20 px-2 py-0.5 rounded-full flex items-center gap-1">
-                <span id="syncDot" class="w-1.5 h-1.5 rounded-full bg-amber-300"></span>
-                <span id="syncText">حالت محلی</span>
+                <span id="syncDot" class="w-1.5 h-1.5 rounded-full bg-teal-200"></span>
+                <span id="syncText">ذخیره روی گوشی</span>
               </span>
             </div>
             <p class="text-[11px] text-teal-100">دفترکل اقساط و قرعه‌کشی شفاف گروهی</p>
@@ -310,7 +310,7 @@
           <i data-lucide="hard-drive-download" class="w-4 h-4 text-teal-600"></i>
           <span>پشتیبان‌گیری و انتقال اطلاعات (JSON)</span>
         </h3>
-        <p class="text-xs text-slate-500">اطلاعات داخل بله و ایتا به‌صورت خودکار با سرور همگام می‌شود. همچنین می‌توانید هر زمان فایل بکاپ JSON دریافت یا بازیابی کنید.</p>
+        <p class="text-xs text-slate-500">داده‌ها به‌صورت امن روی دستگاه ذخیره می‌شوند و هر زمان خواستید می‌توانید فایل بکاپ JSON دریافت یا بازیابی کنید.</p>
         <div class="grid grid-cols-2 gap-2.5">
           <button id="exportJsonBtn" class="py-2.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5">
             <i data-lucide="download" class="w-4 h-4"></i>
@@ -381,14 +381,14 @@
             <i data-lucide="share-2" class="w-4 h-4 text-teal-600"></i>
             <span>لینک دعوت و پیام معرفی گروه</span>
           </h3>
-          <div>
+          <div id="baleInviteBox">
             <label class="block text-[11px] font-bold text-slate-500 mb-1">لینک مستقیم مینی‌اپ بله (@AdminITbot)</label>
             <div class="flex gap-2">
               <input id="baleInviteLink" readonly dir="ltr" class="flex-1 px-3 py-2 text-xs font-mono rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
               <button id="copyBaleLinkBtn" class="px-3.5 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold">کپی</button>
             </div>
           </div>
-          <div>
+          <div id="eitaaInviteBox">
             <label class="block text-[11px] font-bold text-slate-500 mb-1">لینک مستقیم برنامک ایتا</label>
             <div class="flex gap-2">
               <input id="eitaaInviteLink" readonly dir="ltr" class="flex-1 px-3 py-2 text-xs font-mono rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
