@@ -1,6 +1,7 @@
-// ===== صندوق‌یار v3.0 — ماژولار، کاملاً خالی در شروع، متصل به API/D1 و کیف‌پول بله =====
+// ===== صندوق‌یار v3.1 — ماژولار، Offline-First (تایم‌اوت ۳ ثانیه)، کاملاً خالی در شروع، متصل به API/D1 و کیف‌پول بله =====
 
 const API_BASE = 'https://sandoghyar.abalfazliraji.workers.dev';
+const API_TIMEOUT_MS = 3000;
 const STORAGE_KEY = 'sandoghyar_v3';
 
 // ===== Platform SDK Bootstrap (Bale / Eitaa / Browser) =====
@@ -69,13 +70,17 @@ function saveState() {
   } catch (e) {}
 }
 
-// ===== Backend API Helper =====
+// ===== Offline-First Backend API Helper (3s AbortController Timeout) =====
 async function apiFetch(path, options = {}) {
   const initData = getInitData();
   if (!initData) return { ok: false, offline: true };
+  const controller = new AbortController();
+  const timeoutMs = options.timeoutMs || API_TIMEOUT_MS;
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(`${API_BASE}${path}`, {
       method: options.method || 'GET',
+      signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
         'X-Init-Data': initData,
@@ -87,7 +92,9 @@ async function apiFetch(path, options = {}) {
     const data = await res.json().catch(() => ({ ok: false }));
     return { status: res.status, ...data };
   } catch (err) {
-    return { ok: false, networkError: true };
+    return { ok: false, networkError: true, timedOut: err && err.name === 'AbortError' };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -101,7 +108,7 @@ function setSyncStatus(connected) {
     text.textContent = 'همگام با سرور';
   } else {
     dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-300';
-    text.textContent = 'حالت محلی';
+    text.textContent = 'حالت آفلاین';
   }
 }
 
@@ -111,24 +118,28 @@ async function syncFromServer() {
     setSyncStatus(false);
     return;
   }
-  const res = await apiFetch('/api/state');
+  const res = await apiFetch('/api/state', { timeoutMs: API_TIMEOUT_MS });
   if (res && res.ok && Array.isArray(res.clubs)) {
-    state.clubs = res.clubs;
-    if (state.clubs.length) {
-      const exists = state.clubs.some((c) => c.id === state.activeClubId);
-      if (!exists) state.activeClubId = state.clubs[0].id;
-    } else {
-      state.activeClubId = null;
+    // Only replace local state if server has clubs or local is empty (avoids wiping offline-created clubs)
+    if (res.clubs.length > 0 || state.clubs.length === 0) {
+      state.clubs = res.clubs;
+      if (state.clubs.length) {
+        const exists = state.clubs.some((c) => c.id === state.activeClubId);
+        if (!exists) state.activeClubId = state.clubs[0].id;
+      } else {
+        state.activeClubId = null;
+      }
+      saveState();
+      renderAll();
     }
     setSyncStatus(true);
-    saveState();
-    renderAll();
 
     if (state.platform === 'eitaa' && !sessionStorage.getItem('sandoghyar_eitaa_welcome')) {
       sessionStorage.setItem('sandoghyar_eitaa_welcome', '1');
-      apiFetch('/api/welcome', { method: 'POST' });
+      apiFetch('/api/welcome', { method: 'POST', timeoutMs: API_TIMEOUT_MS });
     }
   } else {
+    // Silently remain Offline-First without blocking UI or showing disruptive error
     setSyncStatus(false);
   }
 }
@@ -250,7 +261,7 @@ function renderAll() {
       )
       .join('');
     manageList.querySelectorAll('[data-delete-club]').forEach((btn) =>
-      btn.addEventListener('click', async () => {
+      btn.addEventListener('click', () => {
         const cid = btn.dataset.deleteClub;
         const target = state.clubs.find((x) => x.id === cid);
         if (!target) return;
@@ -260,7 +271,7 @@ function renderAll() {
         saveState();
         renderAll();
         toast('صندوق حذف شد');
-        if (isSynced) await apiFetch(`/api/clubs/${encodeURIComponent(cid)}`, { method: 'DELETE' });
+        if (isSynced) apiFetch(`/api/clubs/${encodeURIComponent(cid)}`, { method: 'DELETE' });
       })
     );
   } else {
@@ -491,13 +502,13 @@ function renderAll() {
       })
     );
     dh.querySelectorAll('[data-undo-draw]').forEach((b) =>
-      b.addEventListener('click', async () => {
+      b.addEventListener('click', () => {
         const r = Number(b.dataset.undoDraw);
         club.draws = club.draws.filter((x) => x.round !== r);
         saveState();
         renderAll();
         toast(`نتیجه قرعه‌کشی دور ${fmt(r)} حذف شد`);
-        if (isSynced) await apiFetch(`/api/draw?club_id=${encodeURIComponent(club.id)}&round_num=${r}`, { method: 'DELETE' });
+        if (isSynced) apiFetch(`/api/draw?club_id=${encodeURIComponent(club.id)}&round_num=${r}`, { method: 'DELETE' });
       })
     );
   }
@@ -638,7 +649,7 @@ document.getElementById('openAddMemberBtn').addEventListener('click', () => open
 document.getElementById('openBulkAddBtn').addEventListener('click', () => document.getElementById('bulkModal').classList.remove('hidden'));
 document.getElementById('emptyCreateClubBtn').addEventListener('click', () => switchView('clubs'));
 
-document.getElementById('saveMemberModalBtn').addEventListener('click', async () => {
+document.getElementById('saveMemberModalBtn').addEventListener('click', () => {
   const name = document.getElementById('mNameInput').value.trim();
   const shares = Math.min(5, Math.max(0.5, Number(document.getElementById('mSharesInput').value) || 1));
   const phone = document.getElementById('mPhoneInput').value.trim();
@@ -661,7 +672,7 @@ document.getElementById('saveMemberModalBtn').addEventListener('click', async ()
     renderAll();
     toast('اطلاعات عضو ویرایش شد');
     if (isSynced) {
-      await apiFetch(`/api/members/${encodeURIComponent(editId)}`, {
+      apiFetch(`/api/members/${encodeURIComponent(editId)}`, {
         method: 'PATCH',
         body: { club_id: club.id, name, shares, phone, pre_won: preWon },
       });
@@ -674,7 +685,7 @@ document.getElementById('saveMemberModalBtn').addEventListener('click', async ()
     renderAll();
     toast('عضو جدید اضافه شد');
     if (isSynced) {
-      await apiFetch('/api/members/bulk', {
+      apiFetch('/api/members/bulk', {
         method: 'POST',
         body: { club_id: club.id, members: [{ ...newMember, pre_won: preWon }] },
       });
@@ -682,7 +693,7 @@ document.getElementById('saveMemberModalBtn').addEventListener('click', async ()
   }
 });
 
-document.getElementById('deleteMemberModalBtn').addEventListener('click', async () => {
+document.getElementById('deleteMemberModalBtn').addEventListener('click', () => {
   const editId = document.getElementById('editMemberId').value;
   const club = getActiveClub();
   if (!club) return;
@@ -692,11 +703,11 @@ document.getElementById('deleteMemberModalBtn').addEventListener('click', async 
   renderAll();
   toast('عضو از صندوق حذف شد');
   if (isSynced) {
-    await apiFetch(`/api/members/${encodeURIComponent(editId)}?club_id=${encodeURIComponent(club.id)}`, { method: 'DELETE' });
+    apiFetch(`/api/members/${encodeURIComponent(editId)}?club_id=${encodeURIComponent(club.id)}`, { method: 'DELETE' });
   }
 });
 
-document.getElementById('saveBulkBtn').addEventListener('click', async () => {
+document.getElementById('saveBulkBtn').addEventListener('click', () => {
   const lines = document.getElementById('bulkNamesInput').value.split('\n').map((s) => s.trim()).filter(Boolean);
   if (!lines.length) return toast('حداقل یک نام وارد کنید');
   const club = getActiveClub();
@@ -715,11 +726,11 @@ document.getElementById('saveBulkBtn').addEventListener('click', async () => {
   renderAll();
   toast(`${fmt(lines.length)} عضو به صندوق اضافه شدند`);
   if (isSynced) {
-    await apiFetch('/api/members/bulk', { method: 'POST', body: { club_id: club.id, members: batch } });
+    apiFetch('/api/members/bulk', { method: 'POST', body: { club_id: club.id, members: batch } });
   }
 });
 
-document.getElementById('confirmPaidBtn').addEventListener('click', async () => {
+document.getElementById('confirmPaidBtn').addEventListener('click', () => {
   const club = getActiveClub();
   if (!club) return;
   const id = document.getElementById('payMemberId').value;
@@ -736,14 +747,14 @@ document.getElementById('confirmPaidBtn').addEventListener('click', async () => 
   renderAll();
   toast('پرداخت قسط ثبت شد');
   if (isSynced) {
-    await apiFetch('/api/installments', {
+    apiFetch('/api/installments', {
       method: 'POST',
       body: { club_id: club.id, round_num: state.activeRound, member_id: id, paid: true, method: rec.method, ref_code: rec.ref, note: rec.note },
     });
   }
 });
 
-document.getElementById('markUnpaidBtn').addEventListener('click', async () => {
+document.getElementById('markUnpaidBtn').addEventListener('click', () => {
   const club = getActiveClub();
   if (!club) return;
   const id = document.getElementById('payMemberId').value;
@@ -753,7 +764,7 @@ document.getElementById('markUnpaidBtn').addEventListener('click', async () => {
   renderAll();
   toast('وضعیت به پرداخت‌نشده تغییر کرد');
   if (isSynced) {
-    await apiFetch('/api/installments', {
+    apiFetch('/api/installments', {
       method: 'POST',
       body: { club_id: club.id, round_num: state.activeRound, member_id: id, paid: false, method: '', ref_code: '', note: '' },
     });
@@ -814,7 +825,7 @@ document.getElementById('quickReminderBtn').addEventListener('click', () => {
   copyText(txt, `لیست ${fmt(unpaid.length)} عضو معوقه برای گروه کپی شد`);
 });
 
-// ===== Provably Fair Animated Draw =====
+// ===== Provably Fair Animated Draw (Offline-First safe) =====
 document.getElementById('runDrawBtn').addEventListener('click', async () => {
   if (isDrawing) return;
   const club = getActiveClub();
@@ -842,6 +853,7 @@ document.getElementById('runDrawBtn').addEventListener('click', async () => {
   if (isSynced) {
     const serverRes = await apiFetch('/api/draw', {
       method: 'POST',
+      timeoutMs: API_TIMEOUT_MS,
       body: { club_id: club.id, round_num: state.activeRound, seed: seedInput || undefined, only_paid: onlyPaid },
     });
     if (serverRes.status === 402 || serverRes.error === 'upgrade_required') {
@@ -989,8 +1001,8 @@ document.getElementById('runVerifyBtn').addEventListener('click', async () => {
   toast('هش SHA-256 با موفقیت محاسبه شد');
 });
 
-// Create Club (starts with 0 members — no virtual people)
-document.getElementById('createClubBtn').addEventListener('click', async () => {
+// Create Club (starts with 0 members — no virtual people, Offline-First)
+document.getElementById('createClubBtn').addEventListener('click', () => {
   const name = document.getElementById('clubName').value.trim();
   if (!name) return toast('نام صندوق را وارد کنید');
   const newId = 'club_' + Date.now().toString(36);
@@ -1023,7 +1035,7 @@ document.getElementById('createClubBtn').addEventListener('click', async () => {
   toast('صندوق جدید با موفقیت ساخته شد');
 
   if (isSynced) {
-    await apiFetch('/api/clubs', {
+    apiFetch('/api/clubs', {
       method: 'POST',
       body: {
         id: newId,
@@ -1110,10 +1122,8 @@ document.getElementById('copyGroupIntroBtn').addEventListener('click', () => {
 
 // ===== Real Bale Wallet Subscription =====
 async function verifyClubUnlockStatus(club) {
-  try {
-    await fetch(`${API_BASE}/api/poll`).catch(() => {});
-  } catch (e) {}
-  const st = await apiFetch(`/api/clubs/${encodeURIComponent(club.id)}/status`);
+  await apiFetch('/api/poll', { timeoutMs: API_TIMEOUT_MS });
+  const st = await apiFetch(`/api/clubs/${encodeURIComponent(club.id)}/status`, { timeoutMs: API_TIMEOUT_MS });
   if (st && st.ok && st.unlocked) {
     club.unlocked = true;
     saveState();
@@ -1142,6 +1152,7 @@ document.getElementById('upgradeBtn').addEventListener('click', async () => {
 
   const res = await apiFetch('/api/bale/invoice', {
     method: 'POST',
+    timeoutMs: API_TIMEOUT_MS,
     body: { club_id: club.id },
   });
 
@@ -1180,6 +1191,10 @@ document.getElementById('upgradeBtn').addEventListener('click', async () => {
     return toast(res.message || 'فاکتور به چت ربات ارسال شد');
   }
 
+  if (res.timedOut || res.networkError) {
+    return toast('سرور پرداخت فعلاً در دسترس نیست (بدون تغییر در داده‌های شما).');
+  }
+
   toast(res.message || 'خطا در ایجاد فاکتور کیف‌پول بله');
 });
 
@@ -1188,9 +1203,9 @@ document.getElementById('checkUnlockBtn').addEventListener('click', async () => 
   if (!club) return;
   toast('در حال بررسی وضعیت پرداخت...');
   const unlocked = await verifyClubUnlockStatus(club);
-  if (!unlocked) toast('هنوز پرداختی تایید نشده است. اگر تازه پرداخت کردید، چند ثانیه بعد دوباره بزنید.');
+  if (!unlocked) toast('هنوز پرداختی تایید نشده است یا سرور در دسترس نیست.');
 });
 
-// ===== Boot =====
+// ===== Boot (100% Instant Offline-First Render, Background Sync) =====
 renderAll();
 syncFromServer();
