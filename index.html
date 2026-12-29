@@ -4,13 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0f766e" />
-  <title>صندوق‌یار | مدیریت هوشمند و شفاف صندوق خانگی</title>
+  <title>صندوق‌یار | دفترکل هوشمند و شفاف صندوق قرض‌الحسنه خانگی</title>
   <script src="https://tapi.bale.ai/miniapp.js?2"></script>
-  <script src="https://developer.eitaa.com/eitaa-web-app.js"></script>
+  <script src="https://developer.eitaa.com/eitaa-web-app.js" defer></script>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js" defer></script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" />
   <script>
     tailwind.config = {
@@ -51,7 +51,7 @@
                 <span id="syncText">ذخیره روی گوشی</span>
               </span>
             </div>
-            <p class="text-[11px] text-teal-100">دفترکل اقساط و قرعه‌کشی شفاف گروهی</p>
+            <p class="text-[11px] text-teal-100">دفترکل اقساط و تعیین نوبت وام قرض‌الحسنه خانگی</p>
           </div>
         </div>
         <div class="flex items-center gap-1.5">
@@ -71,6 +71,14 @@
   </header>
 
   <main class="max-w-2xl mx-auto px-4 pt-4 space-y-4">
+
+    <!-- Read-only Shared Club Banner (when a member opens ?startapp=club_xxx) -->
+    <section id="sharedViewBanner" class="hidden bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-2xl p-3.5 flex items-center justify-between gap-2">
+      <div class="text-xs text-teal-900 dark:text-teal-200 leading-relaxed">
+        <strong>نمای شفاف عضو (فقط خواندنی):</strong> شما در حال مشاهده دفترکل عمومی این صندوق هستید و می‌توانید اصالت تعیین نوبت‌ها (SHA-256) را راستی‌آزمایی کنید.
+      </div>
+      <button id="exitSharedViewBtn" class="px-3 py-1.5 rounded-xl bg-teal-600 text-white text-[11px] font-bold shrink-0">صندوق‌های من</button>
+    </section>
 
     <!-- Global Empty State (shown when user has 0 clubs on ledger/draw/analytics/share) -->
     <section id="emptyStateCard" class="hidden bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 text-center shadow-sm space-y-3">
@@ -157,7 +165,7 @@
               <i data-lucide="users" class="w-4 h-4 text-teal-600"></i>
               <span>لیست اعضا و وضعیت اقساط</span>
             </h3>
-            <div class="flex items-center gap-1.5">
+            <div id="memberManageBtns" class="flex items-center gap-1.5">
               <button id="openBulkAddBtn" class="text-xs font-bold px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">افزودن گروهی</button>
               <button id="openAddMemberBtn" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white flex items-center gap-1 shadow-sm transition">
                 <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
@@ -189,14 +197,14 @@
     <!-- ==================== VIEW 2: PROVABLY FAIR DRAW ==================== -->
     <section id="view-draw" class="hidden space-y-4">
       <div id="drawContent" class="space-y-4">
-        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
+        <div id="drawControlCard" class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
           <div class="flex items-center justify-between gap-2">
             <div>
               <h2 class="text-sm font-black flex items-center gap-1.5">
                 <i data-lucide="dices" class="w-4 h-4 text-amber-500"></i>
-                <span>قرعه‌کشی زنده و شفاف (SHA-256)</span>
+                <span>تعیین نوبت وام قرض‌الحسنه (SHA-256)</span>
               </h2>
-              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">نتیجه با الگوریتم رمزنگاری SHA-256 ثبت می‌شود و غیرقابل‌دستکاری است.</p>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">قرعه‌کشی شفاف صرفاً برای تعیین نوبت وام قرض‌الحسنه خانگی با کد قابل‌استعلام SHA-256 (غیربخت‌آزمایی).</p>
             </div>
             <span id="eligibleCountBadge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">۰ مجاز</span>
           </div>
@@ -217,14 +225,14 @@
 
           <!-- Live Slot Animation Box -->
           <div id="drawStage" class="rounded-2xl bg-gradient-to-br from-teal-900 via-teal-800 to-slate-900 text-white p-5 text-center relative overflow-hidden">
-            <div class="text-[11px] text-teal-200 font-semibold" id="drawStageLabel">آماده قرعه‌کشی</div>
+            <div class="text-[11px] text-teal-200 font-semibold" id="drawStageLabel">آماده تعیین نوبت</div>
             <div id="slotDisplay" class="text-2xl sm:text-3xl font-black my-3 tracking-tight text-amber-300 min-h-[40px] flex items-center justify-center">؟ ؟ ؟</div>
-            <div id="drawStageSub" class="text-xs text-teal-100/80">دکمه زیر را بزنید تا قرعه‌کشی زنده انجام شود</div>
+            <div id="drawStageSub" class="text-xs text-teal-100/80">دکمه زیر را بزنید تا نوبت وام این دور تعیین شود</div>
           </div>
 
           <button id="runDrawBtn" class="w-full py-3 rounded-2xl bg-gradient-to-l from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white text-sm font-black shadow-lg shadow-teal-700/20 flex items-center justify-center gap-2 transition active:scale-[0.99]">
             <i data-lucide="sparkles" class="w-4 h-4"></i>
-            <span>شروع قرعه‌کشی زنده دور فعلی</span>
+            <span>شروع قرعه‌کشی تعیین نوبت دور فعلی</span>
           </button>
 
           <!-- Proof & Card Output -->
@@ -255,7 +263,7 @@
             <i data-lucide="chevron-down" class="w-4 h-4"></i>
           </button>
           <div id="verifierPanel" class="hidden space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <p class="text-[11px] text-slate-500">رشته ورودی (Payload) ثبت‌شده در تاریخچه را بررسی کنید تا مطمئن شوید کد SHA-256 دقیقاً همان برنده را تولید می‌کند:</p>
+            <p class="text-[11px] text-slate-500">رشته ورودی (Payload) ثبت‌شده در تاریخچه را بررسی کنید تا مطمئن شوید کد SHA-256 دقیقاً همان نوبت وام را تولید می‌کند:</p>
             <input id="verifyPayloadInput" dir="ltr" class="w-full px-3 py-2 text-[11px] font-mono rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" placeholder="club_id|r=1|seed=..." />
             <button id="runVerifyBtn" class="px-4 py-2 rounded-xl bg-slate-900 dark:bg-teal-600 text-white text-xs font-bold">محاسبه و تطبیق SHA-256</button>
             <div id="verifyResult" class="text-[11px] font-mono break-all text-emerald-600 dark:text-emerald-400" dir="ltr"></div>
@@ -266,7 +274,7 @@
         <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
           <h3 class="text-sm font-black mb-3 flex items-center gap-1.5">
             <i data-lucide="trophy" class="w-4 h-4 text-amber-500"></i>
-            <span>تاریخچه برندگان صندوق</span>
+            <span>تاریخچه نوبت‌های وام صندوق</span>
           </h3>
           <div id="drawHistoryList" class="space-y-2"></div>
         </div>
@@ -368,7 +376,7 @@
       </div>
 
       <div class="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-2xl p-4 text-xs leading-relaxed text-amber-950 dark:text-amber-200">
-        <strong>قانون شفافیت و امنیت صندوق‌یار:</strong> این مینی‌اپ هیچ‌گونه وجهی از اعضا نگهداری نمی‌کند و صرفاً دفترکل اقساط، یادآور و قرعه‌کشی شفاف گروهی است. تمامی واریزی‌ها مستقیم میان اعضا و مدیر صندوق انجام می‌شود.
+        <strong>قانون شفافیت و امنیت صندوق‌یار:</strong> این مینی‌اپ هیچ‌گونه وجهی از اعضا نگهداری نمی‌کند و صرفاً دفترکل اقساط، یادآور و ابزار تعیین نوبت وام قرض‌الحسنه خانگی (غیربخت‌آزمایی) است. تمامی واریزی‌ها مستقیم میان اعضا و مدیر صندوق انجام می‌شود.
       </div>
     </section>
 
@@ -402,7 +410,7 @@
         </div>
 
         <!-- Subscription Box -->
-        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-2.5">
+        <div id="subscriptionCard" class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-2.5">
           <div class="flex items-center justify-between">
             <h3 class="text-sm font-black">وضعیت اشتراک این صندوق</h3>
             <span id="planPill" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full"></span>
@@ -478,7 +486,7 @@
       </div>
       <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer">
         <input id="mPreWonChk" type="checkbox" class="accent-amber-500 w-4 h-4" />
-        <span>قبلاً وام گرفته (در قرعه‌کشی شرکت داده نشود)</span>
+        <span>قبلاً وام گرفته (در تعیین نوبت شرکت داده نشود)</span>
       </label>
       <div class="flex gap-2 pt-1">
         <button id="saveMemberModalBtn" class="flex-1 py-2.5 rounded-xl bg-teal-600 text-white text-xs font-black">ذخیره عضو</button>
