@@ -1,4 +1,4 @@
-// ===== صندوق‌یار v3.1 — ماژولار، Offline-First (تایم‌اوت ۳ ثانیه)، کاملاً خالی در شروع، متصل به API/D1 و کیف‌پول بله =====
+// ===== صندوق‌یار v3.2 — ماژولار، Offline-First (تایم‌اوت ۳ ثانیه)، کاملاً خالی در شروع، بومی بله و ایتا =====
 
 const API_BASE = 'https://sandoghyar.abalfazliraji.workers.dev';
 const API_TIMEOUT_MS = 3000;
@@ -105,10 +105,10 @@ function setSyncStatus(connected) {
   if (!dot || !text) return;
   if (connected) {
     dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-300 sync-dot-live';
-    text.textContent = 'همگام با سرور';
+    text.textContent = 'همگام ابری';
   } else {
-    dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-300';
-    text.textContent = 'حالت آفلاین';
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-teal-200';
+    text.textContent = 'ذخیره روی گوشی';
   }
 }
 
@@ -120,7 +120,6 @@ async function syncFromServer() {
   }
   const res = await apiFetch('/api/state', { timeoutMs: API_TIMEOUT_MS });
   if (res && res.ok && Array.isArray(res.clubs)) {
-    // Only replace local state if server has clubs or local is empty (avoids wiping offline-created clubs)
     if (res.clubs.length > 0 || state.clubs.length === 0) {
       state.clubs = res.clubs;
       if (state.clubs.length) {
@@ -139,7 +138,6 @@ async function syncFromServer() {
       apiFetch('/api/welcome', { method: 'POST', timeoutMs: API_TIMEOUT_MS });
     }
   } else {
-    // Silently remain Offline-First without blocking UI or showing disruptive error
     setSyncStatus(false);
   }
 }
@@ -231,6 +229,19 @@ function renderAll() {
   document.getElementById('platformBadge').textContent = state.platform === 'eitaa' ? 'ایتا (رایگان)' : 'بله';
   const simCard = document.getElementById('platformSimCard');
   if (simCard) simCard.classList.toggle('hidden', Boolean(NATIVE_PLATFORM));
+
+  // Platform-native invite boxes (hide rival messenger inside native Bale/Eitaa)
+  const baleBox = document.getElementById('baleInviteBox');
+  const eitaaBox = document.getElementById('eitaaInviteBox');
+  if (baleBox && eitaaBox) {
+    if (NATIVE_PLATFORM === 'bale' || state.platform === 'bale') {
+      baleBox.classList.remove('hidden');
+      eitaaBox.classList.add('hidden');
+    } else if (NATIVE_PLATFORM === 'eitaa' || state.platform === 'eitaa') {
+      eitaaBox.classList.remove('hidden');
+      baleBox.classList.add('hidden');
+    }
+  }
 
   document.getElementById('simBaleBtn').className = `py-2.5 rounded-xl text-xs font-black border transition ${
     state.platform === 'bale'
@@ -819,9 +830,12 @@ document.getElementById('quickReminderBtn').addEventListener('click', () => {
   if (!club.members.length) return toast('هنوز عضوی در این صندوق ثبت نشده است');
   if (!unpaid.length) return toast('همه اعضا این دور را تسویه کرده‌اند!');
   const lines = unpaid.map((m, i) => `${fmt(i + 1)}. ${m.name} (${fmt(Math.round(m.shares * club.amount))} ت)`).join('\n');
+  const link = state.platform === 'eitaa'
+    ? `https://eitaa.com/sandoghyar_app/app?startapp=${club.id}`
+    : `https://ble.ir/AdminITbot?startapp=${club.id}`;
   const txt = `گزارش وضعیت اقساط دور ${fmt(state.activeRound)} — ${club.name}\nاعضای در انتظار واریز:\n${lines}\n\nشماره کارت: ${
     club.cardNumber || '-'
-  } (${club.cardHolder || '-'})\nمشاهده شفاف وضعیت: https://ble.ir/AdminITbot?startapp=${club.id}`;
+  } (${club.cardHolder || '-'})\nمشاهده شفاف وضعیت: ${link}`;
   copyText(txt, `لیست ${fmt(unpaid.length)} عضو معوقه برای گروه کپی شد`);
 });
 
@@ -1116,7 +1130,11 @@ document.getElementById('copyEitaaLinkBtn').addEventListener('click', () => copy
 document.getElementById('copyGroupIntroBtn').addEventListener('click', () => {
   const club = getActiveClub();
   if (!club) return;
-  const txt = `سلام دوستان عزیز\nدفترچه اقساط و قرعه‌کشی شفاف «${club.name}» روی صندوق‌یار فعال شد!\nبدون نیاز به نصب هیچ برنامه‌ای می‌توانید وضعیت قسط و قرعه‌کشی را ببینید:\nبله: https://ble.ir/AdminITbot?startapp=${club.id}\nایتا: https://eitaa.com/sandoghyar_app/app?startapp=${club.id}`;
+  const linkLine =
+    state.platform === 'eitaa'
+      ? `لینک ورود در ایتا: https://eitaa.com/sandoghyar_app/app?startapp=${club.id}`
+      : `لینک ورود در بله: https://ble.ir/AdminITbot?startapp=${club.id}`;
+  const txt = `سلام دوستان عزیز\nدفترچه اقساط و قرعه‌کشی شفاف «${club.name}» روی صندوق‌یار فعال شد!\nبدون نیاز به نصب هیچ برنامه‌ای می‌توانید وضعیت قسط و قرعه‌کشی را ببینید:\n${linkLine}`;
   copyText(txt, 'متن معرفی گروه کپی شد');
 });
 
