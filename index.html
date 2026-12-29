@@ -1,0 +1,1307 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f766e" />
+  <title>صندوق‌یار پرو | مدیریت هوشمند و شفاف صندوق خانگی</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Vazirmatn', 'Tahoma', 'system-ui', 'sans-serif'] },
+          colors: {
+            brand: { 50: '#f0fdfa', 100: '#ccfbf1', 500: '#14b8a6', 600: '#0d9488', 700: '#0f766e', 800: '#115e59', 900: '#134e4a' }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Vazirmatn', Tahoma, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes spinSlot { 0% { transform: translateY(0); } 50% { transform: translateY(-6px); } 100% { transform: translateY(0); } }
+    .slot-rolling { animation: spinSlot 0.14s ease-in-out infinite; }
+    .glass-card { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen pb-24 transition-colors duration-200">
+
+  <!-- Toast -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold px-4 py-2.5 rounded-full shadow-xl flex items-center gap-2">
+    <span id="toastText"></span>
+  </div>
+
+  <!-- Top Header -->
+  <header class="bg-gradient-to-l from-teal-800 via-teal-700 to-emerald-600 text-white rounded-b-[28px] shadow-lg shadow-teal-900/15 sticky top-0 z-30">
+    <div class="max-w-2xl mx-auto px-4 pt-3.5 pb-4">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center shadow-inner">
+            <i data-lucide="landmark" class="w-5 h-5 text-amber-300"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <h1 class="text-base font-black tracking-tight">صندوق‌یار پرو</h1>
+              <span id="platformBadge" class="text-[10px] font-bold bg-white/20 border border-white/25 px-2 py-0.5 rounded-full">بله</span>
+            </div>
+            <p class="text-[11px] text-teal-100">دفترکل اقساط و قرعه‌کشی شفاف گروهی</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="themeToggleBtn" title="تغییر تم" class="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center transition">
+            <i data-lucide="moon" class="w-4 h-4"></i>
+          </button>
+          <button id="quickReminderBtn" title="کپی لیست معوقه‌ها" class="px-2.5 h-9 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 text-xs font-extrabold flex items-center gap-1 shadow transition">
+            <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">یادآور گروه</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Club Switcher -->
+      <div id="clubSwitcher" class="mt-3 flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"></div>
+    </div>
+  </header>
+
+  <main class="max-w-2xl mx-auto px-4 pt-4 space-y-4">
+
+    <!-- ==================== VIEW 1: LEDGER ==================== -->
+    <section id="view-ledger" class="space-y-4">
+      <!-- KPI Grid -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 shadow-sm">
+          <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+            <span>جمع این دور</span>
+            <i data-lucide="wallet" class="w-3.5 h-3.5 text-teal-600"></i>
+          </div>
+          <div id="kpiTotal" class="text-sm sm:text-base font-black text-slate-900 dark:text-white mt-1">۰</div>
+          <div class="text-[10px] text-slate-400">تومان</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 shadow-sm">
+          <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+            <span>وصول‌شده</span>
+            <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-500"></i>
+          </div>
+          <div id="kpiPaid" class="text-sm sm:text-base font-black text-emerald-600 dark:text-emerald-400 mt-1">۰</div>
+          <div id="kpiPaidPct" class="text-[10px] text-emerald-600/80 dark:text-emerald-400/80">۰٪</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 shadow-sm">
+          <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+            <span>معوقه این دور</span>
+            <i data-lucide="clock-alert" class="w-3.5 h-3.5 text-rose-500"></i>
+          </div>
+          <div id="kpiRemain" class="text-sm sm:text-base font-black text-rose-600 dark:text-rose-400 mt-1">۰</div>
+          <div id="kpiUnpaidCount" class="text-[10px] text-rose-500/80">۰ نفر</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 shadow-sm">
+          <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+            <span>دورهای مانده</span>
+            <i data-lucide="calendar-days" class="w-3.5 h-3.5 text-amber-500"></i>
+          </div>
+          <div id="kpiRoundsLeft" class="text-sm sm:text-base font-black text-amber-600 dark:text-amber-400 mt-1">۰</div>
+          <div id="kpiDueDay" class="text-[10px] text-slate-400">سررسید ۵ام</div>
+        </div>
+      </div>
+
+      <!-- Active Round Banner & Progress -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <div>
+            <h2 id="activeClubTitle" class="text-sm font-black">صندوق</h2>
+            <p id="activeClubMeta" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5"></p>
+          </div>
+          <span id="roundStatusTag" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300 border border-teal-200/60 dark:border-teal-800"></span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div id="progressFill" class="h-full bg-gradient-to-l from-teal-500 to-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+        <div class="flex items-center justify-between mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+          <span id="progressText">۰ از ۰ عضو</span>
+          <button id="copyCardNumBtn" class="text-teal-700 dark:text-teal-400 font-bold hover:underline flex items-center gap-1">
+            <i data-lucide="credit-card" class="w-3 h-3"></i>
+            <span id="cardNumPreview">کپی شماره کارت</span>
+          </button>
+        </div>
+
+        <!-- Round Strip -->
+        <div id="roundStrip" class="mt-3.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"></div>
+      </div>
+
+      <!-- Member Controls & List -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-black flex items-center gap-1.5">
+            <i data-lucide="users" class="w-4 h-4 text-teal-600"></i>
+            <span>لیست اعضا و وضعیت اقساط</span>
+          </h3>
+          <div class="flex items-center gap-1.5">
+            <button id="openBulkAddBtn" class="text-xs font-bold px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">افزودن گروهی</button>
+            <button id="openAddMemberBtn" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white flex items-center gap-1 shadow-sm transition">
+              <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+              <span>عضو جدید</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Search & Filter -->
+        <div class="flex flex-col sm:flex-row gap-2">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2"></i>
+            <input id="memberSearch" type="text" placeholder="جستجوی نام عضو..." class="w-full pr-9 pl-3 py-2 text-xs rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-teal-500 focus:bg-white dark:focus:bg-slate-900 outline-none transition" />
+          </div>
+          <div id="filterPills" class="flex items-center gap-1 overflow-x-auto no-scrollbar">
+            <button data-filter="all" class="filter-pill px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-teal-600 text-white whitespace-nowrap">همه</button>
+            <button data-filter="unpaid" class="filter-pill px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap">معوقه</button>
+            <button data-filter="paid" class="filter-pill px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap">پرداخت‌شده</button>
+            <button data-filter="eligible" class="filter-pill px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap">برنده نشده</button>
+          </div>
+        </div>
+
+        <!-- Member Rows -->
+        <div id="memberList" class="divide-y divide-slate-100 dark:divide-slate-800"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: PROVABLY FAIR DRAW ==================== -->
+    <section id="view-draw" class="hidden space-y-4">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-black flex items-center gap-1.5">
+              <i data-lucide="dices" class="w-4 h-4 text-amber-500"></i>
+              <span>قرعه‌کشی زنده و شفاف (SHA-256)</span>
+            </h2>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">نتیجه با الگوریتم رمزنگاری SHA-256 ثبت می‌شود و غیرقابل‌دستکاری است.</p>
+          </div>
+          <span id="eligibleCountBadge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">۰ مجاز</span>
+        </div>
+
+        <!-- Draw Options -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">کد توافقی گروه (Seed دلخواه)</label>
+            <input id="drawSeedInput" type="text" placeholder="مثلاً عدد ۴ رقمی انتخابی اعضا (اختیاری)" class="w-full px-3 py-2 text-xs rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:border-teal-500" />
+          </div>
+          <div class="flex items-end">
+            <label class="flex items-center gap-2 text-xs font-semibold bg-slate-100 dark:bg-slate-800 px-3 py-2 rounded-xl w-full cursor-pointer select-none">
+              <input id="onlyPaidEligibleChk" type="checkbox" class="accent-teal-600 w-4 h-4 rounded" />
+              <span>فقط اعضای خوش‌حساب همین دور مجاز باشند</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Live Slot Animation Box -->
+        <div id="drawStage" class="rounded-2xl bg-gradient-to-br from-teal-900 via-teal-800 to-slate-900 text-white p-5 text-center relative overflow-hidden">
+          <div class="text-[11px] text-teal-200 font-semibold" id="drawStageLabel">آماده قرعه‌کشی دور ۱</div>
+          <div id="slotDisplay" class="text-2xl sm:text-3xl font-black my-3 tracking-tight text-amber-300 min-h-[40px] flex items-center justify-center">؟ ؟ ؟</div>
+          <div id="drawStageSub" class="text-xs text-teal-100/80">دکمه زیر را بزنید تا قرعه‌کشی زنده انجام شود</div>
+        </div>
+
+        <button id="runDrawBtn" class="w-full py-3 rounded-2xl bg-gradient-to-l from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white text-sm font-black shadow-lg shadow-teal-700/20 flex items-center justify-center gap-2 transition active:scale-[0.99]">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span>شروع قرعه‌کشی زنده دور فعلی</span>
+        </button>
+
+        <!-- Proof & Card Output -->
+        <div id="winnerActions" class="hidden space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div class="bg-slate-100 dark:bg-slate-800/80 rounded-xl p-3 text-[11px] font-mono break-all" dir="ltr" id="winnerHashBox"></div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <button id="makeCardBtn" class="py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="image" class="w-3.5 h-3.5"></i>
+              <span>ساخت کارت HD</span>
+            </button>
+            <button id="downloadCardBtn" class="py-2 px-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span>ذخیره تصویر</span>
+            </button>
+            <button id="copyProofBtn" class="col-span-2 sm:col-span-1 py-2 px-3 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-white text-xs font-bold flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span>کپی گزارش گروه</span>
+            </button>
+          </div>
+          <canvas id="winnerCardCanvas" width="1080" height="720" class="hidden w-full rounded-2xl border border-slate-200 dark:border-slate-700 shadow-md"></canvas>
+        </div>
+      </div>
+
+      <!-- Independent Hash Verifier -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-2.5">
+        <button id="toggleVerifierBtn" class="w-full flex items-center justify-between text-xs font-black text-teal-700 dark:text-teal-400">
+          <span class="flex items-center gap-1.5"><i data-lucide="shield-check" class="w-4 h-4"></i>ابزار راستی‌آزمایی اصالت قرعه‌کشی (برای اعضا)</span>
+          <i data-lucide="chevron-down" class="w-4 h-4"></i>
+        </button>
+        <div id="verifierPanel" class="hidden space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <p class="text-[11px] text-slate-500">رشته ورودی (Payload) ثبت‌شده در تاریخچه را بررسی کنید تا مطمئن شوید کد SHA-256 دقیقاً همان برنده را تولید می‌کند:</p>
+          <input id="verifyPayloadInput" dir="ltr" class="w-full px-3 py-2 text-[11px] font-mono rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" placeholder="club_id|r=1|seed=..." />
+          <button id="runVerifyBtn" class="px-4 py-2 rounded-xl bg-slate-900 dark:bg-teal-600 text-white text-xs font-bold">محاسبه و تطبیق SHA-256</button>
+          <div id="verifyResult" class="text-[11px] font-mono break-all text-emerald-600 dark:text-emerald-400" dir="ltr"></div>
+        </div>
+      </div>
+
+      <!-- Draw History -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+        <h3 class="text-sm font-black mb-3 flex items-center gap-1.5">
+          <i data-lucide="trophy" class="w-4 h-4 text-amber-500"></i>
+          <span>تاریخچه برندگان صندوق</span>
+        </h3>
+        <div id="drawHistoryList" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: ANALYTICS & EXPORT ==================== -->
+    <section id="view-analytics" class="hidden space-y-4">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-black flex items-center gap-1.5">
+            <i data-lucide="bar-chart-3" class="w-4 h-4 text-teal-600"></i>
+            <span>نمودار وصول اقساط در دورها</span>
+          </h2>
+          <span class="text-[11px] text-slate-400">به میلیون تومان</span>
+        </div>
+        <div class="relative h-60 w-full">
+          <canvas id="collectionChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Full Matrix -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-black">ماتریس کامل اقساط (اعضا × دورها)</h3>
+          <button id="exportCsvBtn" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1">
+            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+            <span>خروجی اکسل (CSV)</span>
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table id="matrixTable" class="w-full text-xs text-right border-collapse"></table>
+        </div>
+      </div>
+
+      <!-- Backup & Restore -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
+        <h3 class="text-sm font-black flex items-center gap-1.5">
+          <i data-lucide="hard-drive-download" class="w-4 h-4 text-teal-600"></i>
+          <span>پشتیبان‌گیری و انتقال اطلاعات (JSON)</span>
+        </h3>
+        <p class="text-xs text-slate-500">در نسخه پیش‌نمایش تمام داده‌ها روی مرورگر شما ذخیره می‌شود. هر زمان خواستید فایل بکاپ بگیرید یا فایل قبلی را بازیابی کنید.</p>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button id="exportJsonBtn" class="py-2.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>دانلود بکاپ JSON</span>
+          </button>
+          <label class="py-2.5 rounded-xl bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer">
+            <i data-lucide="upload" class="w-4 h-4"></i>
+            <span>بازیابی از فایل</span>
+            <input id="importJsonInput" type="file" accept=".json" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: CREATE / MANAGE CLUBS ==================== -->
+    <section id="view-clubs" class="hidden space-y-4">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
+        <h2 class="text-sm font-black flex items-center gap-1.5">
+          <i data-lucide="plus-circle" class="w-4 h-4 text-teal-600"></i>
+          <span>ایجاد صندوق قرض‌الحسنه جدید</span>
+        </h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">نام صندوق</label>
+            <input id="clubName" class="w-full px-3 py-2.5 text-xs rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:border-teal-500" placeholder="مثلاً: صندوق خانوادگی بهار ۱۴۰۵" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">مبلغ هر سهم (تومان)</label>
+            <input id="clubAmount" type="number" step="50000" value="1000000" class="w-full px-3 py-2.5 text-xs rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">تعداد کل دورها (ماه)</label>
+            <input id="clubRounds" type="number" min="2" max="48" value="12" class="w-full px-3 py-2.5 text-xs rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">روز سررسید در ماه شمسی</label>
+            <input id="clubDueDay" type="number" min="1" max="30" value="5" class="w-full px-3 py-2.5 text-xs rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">نام صاحب کارت (مدیر)</label>
+            <input id="clubCardHolder" class="w-full px-3 py-2.5 text-xs rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none" placeholder="مثلاً: علی رضایی" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">شماره کارت مدیر صندوق (جهت درج خودکار در یادآور قسط)</label>
+            <input id="clubCardNumber" dir="ltr" maxlength="19" class="w-full px-3 py-2.5 text-xs font-mono rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none" placeholder="6037-9975-0000-1234" />
+          </div>
+        </div>
+        <button id="createClubBtn" class="w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black shadow transition">ایجاد و فعال‌سازی صندوق</button>
+      </div>
+
+      <div class="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-2xl p-4 text-xs leading-relaxed text-amber-950 dark:text-amber-200">
+        <strong>قانون شفافیت و امنیت صندوق‌یار:</strong> این مینی‌اپ هیچ‌گونه وجهی از اعضا نگهداری نمی‌کند و صرفاً دفترکل اقساط، یادآور و قرعه‌کشی شفاف گروهی است. تمامی واریزی‌ها مستقیم میان اعضا و مدیر صندوق انجام می‌شود.
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 5: SHARE, PLATFORMS & PLAN ==================== -->
+    <section id="view-share" class="hidden space-y-4">
+      <!-- Live Platform Mode Simulator -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
+        <h2 class="text-sm font-black flex items-center gap-1.5">
+          <i data-lucide="smartphone" class="w-4 h-4 text-teal-600"></i>
+          <span>شبیه‌ساز زنده پلتفرم (بله / ایتا)</span>
+        </h2>
+        <p class="text-xs text-slate-500">اینجا می‌توانید رفتار نسخه بله (دارای کیف‌پول بومی) را در برابر نسخه کاملاً رایگان ایتا (ویژه رویداد برنامک‌سازی) تست کنید:</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="simBaleBtn" class="py-2.5 rounded-xl text-xs font-black border transition">حالت بله (کیف‌پول فعال)</button>
+          <button id="simEitaaBtn" class="py-2.5 rounded-xl text-xs font-black border transition">حالت ایتا (۱۰۰٪ رایگان)</button>
+        </div>
+      </div>
+
+      <!-- Invite Links -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
+        <h3 class="text-sm font-black flex items-center gap-1.5">
+          <i data-lucide="share-2" class="w-4 h-4 text-teal-600"></i>
+          <span>لینک دعوت و پیام معرفی گروه</span>
+        </h3>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-500 mb-1">لینک مستقیم مینی‌اپ بله (`@AdminITbot`)</label>
+          <div class="flex gap-2">
+            <input id="baleInviteLink" readonly dir="ltr" class="flex-1 px-3 py-2 text-xs font-mono rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            <button id="copyBaleLinkBtn" class="px-3.5 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold">کپی</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-500 mb-1">لینک مستقیم برنامک ایتا</label>
+          <div class="flex gap-2">
+            <input id="eitaaInviteLink" readonly dir="ltr" class="flex-1 px-3 py-2 text-xs font-mono rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            <button id="copyEitaaLinkBtn" class="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">کپی</button>
+          </div>
+        </div>
+        <button id="copyGroupIntroBtn" class="w-full py-2.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+          <i data-lucide="message-square-share" class="w-4 h-4"></i>
+          <span>کپی متن آماده دعوت اعضای گروه</span>
+        </button>
+      </div>
+
+      <!-- Subscription Box -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-black">وضعیت اشتراک این صندوق</h3>
+          <span id="planPill" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full"></span>
+        </div>
+        <p id="planDesc" class="text-xs text-slate-500 leading-relaxed"></p>
+        <button id="upgradeBtn" class="w-full py-3 rounded-xl bg-gradient-to-l from-teal-600 to-emerald-600 text-white text-xs font-black shadow">فعال‌سازی نامحدود صندوق با کیف‌پول بله (۲۹۰,۰۰۰ تومان یک‌بار)</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bottom Navigation (5 Tabs) -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 glass-card border-t border-slate-200 dark:border-slate-800">
+    <div class="max-w-2xl mx-auto grid grid-cols-5 px-2 py-1.5">
+      <button class="nav-btn flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-[10px] font-bold text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/60" data-view="ledger">
+        <i data-lucide="book-open-check" class="w-4 h-4"></i><span>اقساط</span>
+      </button>
+      <button class="nav-btn flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-[10px] font-bold text-slate-500" data-view="draw">
+        <i data-lucide="dices" class="w-4 h-4"></i><span>قرعه‌کشی</span>
+      </button>
+      <button class="nav-btn flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-[10px] font-bold text-slate-500" data-view="analytics">
+        <i data-lucide="bar-chart-3" class="w-4 h-4"></i><span>گزارش</span>
+      </button>
+      <button class="nav-btn flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-[10px] font-bold text-slate-500" data-view="clubs">
+        <i data-lucide="plus-circle" class="w-4 h-4"></i><span>صندوق</span>
+      </button>
+      <button class="nav-btn flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-[10px] font-bold text-slate-500" data-view="share">
+        <i data-lucide="share-2" class="w-4 h-4"></i><span>دعوت</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== MODALS ==================== -->
+  <!-- Add / Edit Member Modal -->
+  <div id="memberModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-3">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl p-4 space-y-3 shadow-2xl border border-slate-200 dark:border-slate-800">
+      <div class="flex items-center justify-between">
+        <h3 id="memberModalTitle" class="text-sm font-black">افزودن عضو جدید</h3>
+        <button data-close-modal="memberModal" class="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <input type="hidden" id="editMemberId" />
+      <div>
+        <label class="block text-[11px] font-bold text-slate-500 mb-1">نام و نام خانوادگی</label>
+        <input id="mNameInput" class="w-full px-3 py-2 text-xs rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none" placeholder="مثلاً: سارا محمدی" />
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div>
+          <label class="block text-[11px] font-bold text-slate-500 mb-1">تعداد سهم (۰.۵ تا ۵)</label>
+          <input id="mSharesInput" type="number" step="0.5" min="0.5" max="5" value="1" class="w-full px-3 py-2 text-xs rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-500 mb-1">شماره تماس (اختیاری)</label>
+          <input id="mPhoneInput" dir="ltr" class="w-full px-3 py-2 text-xs font-mono rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none" placeholder="0912..." />
+        </div>
+      </div>
+      <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+        <input id="mPreWonChk" type="checkbox" class="accent-amber-500 w-4 h-4" />
+        <span>قبلاً وام گرفته (در قرعه‌کشی شرکت داده نشود)</span>
+      </label>
+      <div class="flex gap-2 pt-1">
+        <button id="saveMemberModalBtn" class="flex-1 py-2.5 rounded-xl bg-teal-600 text-white text-xs font-black">ذخیره عضو</button>
+        <button id="deleteMemberModalBtn" class="hidden px-4 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950 text-rose-600 dark:text-rose-400 text-xs font-bold">حذف</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bulk Add Members Modal -->
+  <div id="bulkModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-3">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl p-4 space-y-3 shadow-2xl border border-slate-200 dark:border-slate-800">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-black">افزودن گروهی اعضا (هر خط یک نام)</h3>
+        <button data-close-modal="bulkModal" class="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <textarea id="bulkNamesInput" rows="5" class="w-full p-3 text-xs rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none" placeholder="مثال:&#10;امیر حسینی&#10;نگار مرادی&#10;فرهاد قاسمی"></textarea>
+      <button id="saveBulkBtn" class="w-full py-2.5 rounded-xl bg-teal-600 text-white text-xs font-black">افزودن همه به صندوق</button>
+    </div>
+  </div>
+
+  <!-- Payment Receipt Modal -->
+  <div id="payModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-3">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl p-4 space-y-3 shadow-2xl border border-slate-200 dark:border-slate-800">
+      <div class="flex items-center justify-between">
+        <h3 id="payModalTitle" class="text-sm font-black">ثبت جزئیات پرداخت قسط</h3>
+        <button data-close-modal="payModal" class="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <input type="hidden" id="payMemberId" />
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-[11px] font-bold text-slate-500 mb-1">روش پرداخت</label>
+          <select id="payMethodInput" class="w-full px-3 py-2 text-xs rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <option value="کارت‌به‌کارت">کارت‌به‌کارت</option>
+            <option value="کیف‌پول بله">کیف‌پول بله</option>
+            <option value="نقدی">نقدی</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-500 mb-1">۴ رقم آخر / کد پیگیری</label>
+          <input id="payRefInput" dir="ltr" class="w-full px-3 py-2 text-xs font-mono rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" placeholder="مثلاً 482910" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-[11px] font-bold text-slate-500 mb-1">یادداشت (اختیاری)</label>
+        <input id="payNoteInput" class="w-full px-3 py-2 text-xs rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" placeholder="مثلاً واریز با کارت همسر" />
+      </div>
+      <div class="flex gap-2">
+        <button id="confirmPaidBtn" class="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black">ثبت به‌عنوان پرداخت‌شده</button>
+        <button id="markUnpaidBtn" class="px-4 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950 text-rose-600 dark:text-rose-400 text-xs font-bold">لغو پرداخت</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===== Platform SDK Bootstrap (Bale / Eitaa / Preview) =====
+    const DETECTED_PLATFORM = (() => {
+      if (window.Bale && window.Bale.WebApp) return 'bale';
+      if (window.Eitaa && window.Eitaa.WebApp) return 'eitaa';
+      return 'bale'; // default preview mode = bale (switchable in Invite tab)
+    })();
+    const nativeWebApp = (window.Bale && window.Bale.WebApp) || (window.Eitaa && window.Eitaa.WebApp) || null;
+    if (nativeWebApp) {
+      try { nativeWebApp.ready && nativeWebApp.ready(); nativeWebApp.expand && nativeWebApp.expand(); } catch (e) {}
+    }
+
+    const STORAGE_KEY = 'sandoghyar_pro_v2';
+    const DEFAULT_STATE = {
+      platform: DETECTED_PLATFORM,
+      darkMode: false,
+      activeClubId: 'club_family_1405',
+      activeRound: 2,
+      filter: 'all',
+      search: '',
+      clubs: [
+        {
+          id: 'club_family_1405',
+          name: 'صندوق خانوادگی ۱۴۰۵',
+          amount: 1500000,
+          dueDay: 5,
+          totalRounds: 10,
+          cardHolder: 'علی رضایی',
+          cardNumber: '6037-9975-4812-3091',
+          unlocked: false,
+          members: [
+            { id: 'm1', name: 'علی رضایی (مدیر)', shares: 1, phone: '09123456781', preWon: false },
+            { id: 'm2', name: 'مریم محمدی', shares: 1, phone: '09123456782', preWon: false },
+            { id: 'm3', name: 'حسین احمدی', shares: 2, phone: '09123456783', preWon: false },
+            { id: 'm4', name: 'زهرا کریمی', shares: 1, phone: '09123456784', preWon: false },
+            { id: 'm5', name: 'مهدی حسینی', shares: 1, phone: '09123456785', preWon: false },
+            { id: 'm6', name: 'فاطمه نوری', shares: 0.5, phone: '09123456786', preWon: false },
+            { id: 'm7', name: 'رضا طاهری', shares: 1, phone: '09123456787', preWon: false },
+            { id: 'm8', name: 'سارا کاظمی', shares: 1, phone: '09123456788', preWon: false }
+          ],
+          payments: {
+            '1': {
+              m1: { paid: true, method: 'کارت‌به‌کارت', ref: '882140', note: '' },
+              m2: { paid: true, method: 'کیف‌پول بله', ref: 'BL-9912', note: '' },
+              m3: { paid: true, method: 'کارت‌به‌کارت', ref: '774011', note: '۲ سهم کامل' },
+              m4: { paid: true, method: 'کارت‌به‌کارت', ref: '519022', note: '' },
+              m5: { paid: true, method: 'نقدی', ref: '-', note: 'تحویل حضوری' },
+              m6: { paid: true, method: 'کارت‌به‌کارت', ref: '331098', note: 'نیم سهم' },
+              m7: { paid: true, method: 'کیف‌پول بله', ref: 'BL-4410', note: '' },
+              m8: { paid: true, method: 'کارت‌به‌کارت', ref: '620184', note: '' }
+            },
+            '2': {
+              m1: { paid: true, method: 'کارت‌به‌کارت', ref: '901233', note: '' },
+              m2: { paid: true, method: 'کیف‌پول بله', ref: 'BL-1180', note: '' },
+              m3: { paid: true, method: 'کارت‌به‌کارت', ref: '904512', note: '' },
+              m4: { paid: false },
+              m5: { paid: true, method: 'کارت‌به‌کارت', ref: '908871', note: '' },
+              m6: { paid: false },
+              m7: { paid: true, method: 'کیف‌پول بله', ref: 'BL-2209', note: '' },
+              m8: { paid: false }
+            }
+          },
+          draws: [
+            {
+              round: 1,
+              winnerId: 'm2',
+              winnerName: 'مریم محمدی',
+              amount: 12750000,
+              seed: '1405-bahar',
+              ts: '2026-12-01T16:30:00.000Z',
+              payload: 'club_family_1405|r=1|seed=1405-bahar|ts=2026-12-01T16:30:00.000Z|m=m1,m2,m3,m4,m5,m6,m7,m8',
+              hash: 'a94f3c8e21b07d65e4c9f8201b5d7a3c88e1f042d9b7c61a5e3f28d0c4b19a72'
+            }
+          ]
+        },
+        {
+          id: 'club_office_1405',
+          name: 'صندوق همکاران دفتر',
+          amount: 2000000,
+          dueDay: 1,
+          totalRounds: 6,
+          cardHolder: 'سعید نادری',
+          cardNumber: '5022-2910-8834-1190',
+          unlocked: true,
+          members: [
+            { id: 'o1', name: 'سعید نادری', shares: 1, phone: '', preWon: false },
+            { id: 'o2', name: 'پویا شریفی', shares: 1, phone: '', preWon: false },
+            { id: 'o3', name: 'الهام جعفری', shares: 1, phone: '', preWon: false },
+            { id: 'o4', name: 'کیوان رحیمی', shares: 1, phone: '', preWon: false }
+          ],
+          payments: { '1': { o1: { paid: true, method: 'کارت‌به‌کارت', ref: '1122', note: '' }, o2: { paid: true, method: 'کیف‌پول بله', ref: 'BL-01', note: '' } } },
+          draws: []
+        }
+      ]
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(DEFAULT_STATE));
+    }
+    let state = loadState();
+    let chartInstance = null;
+    let lastDraw = null;
+    let isDrawing = false;
+
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    function fmt(n) { return Number(n || 0).toLocaleString('fa-IR'); }
+    function shamsiToday() {
+      try { return new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium' }).format(new Date()); }
+      catch { return 'دی ۱۴۰۵'; }
+    }
+    function haptic() {
+      try { nativeWebApp?.HapticFeedback?.impactOccurred('light'); } catch (e) {}
+    }
+    function toast(msg) {
+      const box = document.getElementById('toast');
+      document.getElementById('toastText').textContent = msg;
+      box.classList.remove('opacity-0');
+      box.classList.add('opacity-100');
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => { box.classList.remove('opacity-100'); box.classList.add('opacity-0'); }, 2400);
+    }
+    function copyText(text, successMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => toast(successMsg)).catch(() => fallbackCopy(text, successMsg));
+      } else {
+        fallbackCopy(text, successMsg);
+      }
+    }
+    function fallbackCopy(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); toast(successMsg); } catch (e) { toast('کپی انجام نشد'); }
+      document.body.removeChild(ta);
+    }
+    async function sha256Hex(str) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+    function getActiveClub() {
+      return state.clubs.find(c => c.id === state.activeClubId) || state.clubs[0];
+    }
+    function getRoundPayments(club, r) {
+      const key = String(r);
+      if (!club.payments[key]) club.payments[key] = {};
+      return club.payments[key];
+    }
+    function getWonIds(club) {
+      const set = new Set(club.draws.map(d => d.winnerId));
+      club.members.forEach(m => { if (m.preWon) set.add(m.id); });
+      return set;
+    }
+
+    // ===== Render Everything =====
+    function renderAll() {
+      document.documentElement.classList.toggle('dark', !!state.darkMode);
+      const club = getActiveClub();
+      const rPay = getRoundPayments(club, state.activeRound);
+      const wonIds = getWonIds(club);
+
+      // Platform badge
+      document.getElementById('platformBadge').textContent = state.platform === 'eitaa' ? 'ایتا (رایگان)' : 'بله (فعال)';
+
+      // Club Switcher
+      const sw = document.getElementById('clubSwitcher');
+      sw.innerHTML = state.clubs.map(c =>
+        `<button data-club="${c.id}" class="px-3.5 py-1.5 rounded-full text-xs whitespace-nowrap transition ${c.id === club.id ? 'bg-white text-teal-800 font-black shadow-sm' : 'bg-white/15 text-white/95 hover:bg-white/25 font-semibold'}">${c.name}</button>`
+      ).join('');
+      sw.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+        state.activeClubId = b.dataset.club;
+        state.activeRound = 1;
+        lastDraw = null;
+        saveState();
+        renderAll();
+      }));
+
+      // KPIs
+      const totalShares = club.members.reduce((s, m) => s + Number(m.shares || 1), 0);
+      const totalAmount = Math.round(totalShares * club.amount);
+      let paidAmount = 0, paidCount = 0;
+      club.members.forEach(m => {
+        if (rPay[m.id]?.paid) {
+          paidAmount += Math.round(Number(m.shares || 1) * club.amount);
+          paidCount++;
+        }
+      });
+      const remainAmount = Math.max(0, totalAmount - paidAmount);
+      const unpaidCount = club.members.length - paidCount;
+      const pct = club.members.length ? Math.round((paidCount / club.members.length) * 100) : 0;
+      const roundsLeft = Math.max(0, club.totalRounds - club.draws.length);
+
+      document.getElementById('kpiTotal').textContent = fmt(totalAmount);
+      document.getElementById('kpiPaid').textContent = fmt(paidAmount);
+      document.getElementById('kpiPaidPct').textContent = `${fmt(pct)}٪ وصول`;
+      document.getElementById('kpiRemain').textContent = fmt(remainAmount);
+      document.getElementById('kpiUnpaidCount').textContent = `${fmt(unpaidCount)} نفر معوقه`;
+      document.getElementById('kpiRoundsLeft').textContent = `${fmt(roundsLeft)} دور`;
+      document.getElementById('kpiDueDay').textContent = `سررسید ${fmt(club.dueDay)}ام ماه`;
+
+      // Active banner
+      document.getElementById('activeClubTitle').textContent = `${club.name} — دور ${fmt(state.activeRound)}`;
+      document.getElementById('activeClubMeta').textContent = `${fmt(club.members.length)} عضو • ${fmt(totalShares)} سهم • هر سهم ${fmt(club.amount)} تومان`;
+      document.getElementById('progressFill').style.width = `${pct}%`;
+      document.getElementById('progressText').textContent = `${fmt(paidCount)} از ${fmt(club.members.length)} عضو پرداخت کرده‌اند (${fmt(pct)}٪)`;
+      document.getElementById('cardNumPreview').textContent = club.cardNumber ? `کارت: ${club.cardNumber}` : 'ثبت شماره کارت در بخش صندوق';
+
+      const statusTag = document.getElementById('roundStatusTag');
+      if (state.platform === 'eitaa') statusTag.textContent = 'نسخه رایگان ایتا';
+      else if (club.unlocked) statusTag.textContent = 'اشتراک نامحدود فعال';
+      else statusTag.textContent = state.activeRound <= 3 ? `رایگان (دور ${fmt(state.activeRound)} از ۳)` : 'نیازمند ارتقا';
+
+      // Round Strip
+      const drawnRounds = new Set(club.draws.map(d => d.round));
+      const rs = document.getElementById('roundStrip');
+      rs.innerHTML = Array.from({ length: club.totalRounds }, (_, i) => i + 1).map(r => {
+        const active = r === state.activeRound;
+        const done = drawnRounds.has(r);
+        return `<button data-round="${r}" class="px-3 py-1.5 rounded-xl text-xs whitespace-nowrap border transition flex items-center gap-1 ${active ? 'bg-teal-600 text-white border-teal-600 font-black shadow-sm' : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 font-semibold'}">دور ${fmt(r)}${done ? ' 🏆' : ''}</button>`;
+      }).join('');
+      rs.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+        state.activeRound = Number(b.dataset.round);
+        saveState();
+        renderAll();
+      }));
+
+      // Filter pills active state
+      document.querySelectorAll('.filter-pill').forEach(p => {
+        const active = p.dataset.filter === state.filter;
+        p.className = `filter-pill px-2.5 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap transition ${active ? 'bg-teal-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`;
+      });
+
+      // Member list
+      const q = (state.search || '').trim();
+      const filtered = club.members.filter(m => {
+        const isPaid = !!rPay[m.id]?.paid;
+        const isWon = wonIds.has(m.id);
+        if (q && !m.name.includes(q)) return false;
+        if (state.filter === 'paid' && !isPaid) return false;
+        if (state.filter === 'unpaid' && isPaid) return false;
+        if (state.filter === 'eligible' && isWon) return false;
+        return true;
+      });
+
+      const ml = document.getElementById('memberList');
+      if (!filtered.length) {
+        ml.innerHTML = `<div class="py-8 text-center text-xs text-slate-400">عضوی با این فیلتر پیدا نشد.</div>`;
+      } else {
+        ml.innerHTML = filtered.map(m => {
+          const rec = rPay[m.id] || {};
+          const isPaid = !!rec.paid;
+          const isWon = wonIds.has(m.id);
+          const due = Math.round(Number(m.shares || 1) * club.amount);
+          return `
+            <div class="py-3 flex items-center justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-xs sm:text-sm font-bold truncate">${m.name}</span>
+                  ${isWon ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300">برنده شده</span>' : ''}
+                </div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-2 flex-wrap">
+                  <span>${fmt(m.shares || 1)} سهم • ${fmt(due)} ت</span>
+                  ${isPaid && rec.ref ? `<span class="text-emerald-600 dark:text-emerald-400 font-mono text-[10px]">${rec.method || ''} #${rec.ref}</span>` : ''}
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${!isPaid ? `<button data-remind="${m.id}" title="کپی پیام یادآور قسط" class="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 hover:bg-amber-100 flex items-center justify-center"><i data-lucide="send" class="w-3.5 h-3.5"></i></button>` : ''}
+                <button data-edit-member="${m.id}" title="ویرایش عضو" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white flex items-center justify-center"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                <button data-pay-member="${m.id}" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${isPaid ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800' : 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800'}">
+                  ${isPaid ? '✓ پرداخت شد' : 'ثبت قسط'}
+                </button>
+              </div>
+            </div>`;
+        }).join('');
+      }
+
+      // Bind member row events
+      ml.querySelectorAll('[data-pay-member]').forEach(b => b.addEventListener('click', () => openPayModal(b.dataset.payMember)));
+      ml.querySelectorAll('[data-edit-member]').forEach(b => b.addEventListener('click', () => openMemberModal(b.dataset.editMember)));
+      ml.querySelectorAll('[data-remind]').forEach(b => b.addEventListener('click', () => {
+        const m = club.members.find(x => x.id === b.dataset.remind);
+        if (!m) return;
+        const due = Math.round(Number(m.shares || 1) * club.amount);
+        const msg = `سلام ${m.name} عزیز 🌹\nیادآوری قسط دور ${fmt(state.activeRound)} «${club.name}»\n💰 مبلغ سهم شما: ${fmt(due)} تومان\n💳 شماره کارت: ${club.cardNumber || 'در گروه اعلام شده'} (${club.cardHolder || 'مدیر صندوق'})\nلطفاً پس از واریز فیش را ارسال فرمایید.`;
+        copyText(msg, `پیام یادآور برای ${m.name} کپی شد`);
+      }));
+
+      // Draw section
+      const onlyPaid = document.getElementById('onlyPaidEligibleChk').checked;
+      const eligible = club.members.filter(m => !wonIds.has(m.id) && (!onlyPaid || rPay[m.id]?.paid));
+      document.getElementById('eligibleCountBadge').textContent = `${fmt(eligible.length)} نفر مجاز`;
+      document.getElementById('drawStageLabel').textContent = `قرعه‌کشی دور ${fmt(state.activeRound)} — ${club.name}`;
+
+      const dh = document.getElementById('drawHistoryList');
+      if (!club.draws.length) {
+        dh.innerHTML = `<div class="text-xs text-slate-400 py-4 text-center">هنوز قرعه‌کشی ثبت نشده است.</div>`;
+      } else {
+        dh.innerHTML = club.draws.slice().reverse().map(d => `
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-xs font-black">دور ${fmt(d.round)}: ${d.winnerName} <span class="text-emerald-600 dark:text-emerald-400">(${fmt(d.amount)} ت)</span></div>
+              <div class="text-[10px] font-mono text-slate-400 truncate mt-0.5" dir="ltr">SHA-256: ${d.hash.slice(0, 20)}...</div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button data-load-verify="${d.round}" class="px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300 text-[10px] font-bold">راستی‌آزمایی</button>
+              <button data-undo-draw="${d.round}" title="حذف نتیجه این دور" class="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950 text-rose-600 dark:text-rose-400"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </div>
+          </div>
+        `).join('');
+        dh.querySelectorAll('[data-load-verify]').forEach(b => b.addEventListener('click', () => {
+          const d = club.draws.find(x => x.round === Number(b.dataset.loadVerify));
+          if (!d) return;
+          document.getElementById('verifierPanel').classList.remove('hidden');
+          document.getElementById('verifyPayloadInput').value = d.payload || '';
+          document.getElementById('runVerifyBtn').click();
+        }));
+        dh.querySelectorAll('[data-undo-draw]').forEach(b => b.addEventListener('click', () => {
+          const r = Number(b.dataset.undoDraw);
+          club.draws = club.draws.filter(x => x.round !== r);
+          saveState();
+          renderAll();
+          toast(`نتیجه قرعه‌کشی دور ${fmt(r)} حذف شد`);
+        }));
+      }
+
+      // Share & Simulator
+      document.getElementById('baleInviteLink').value = `https://ble.ir/AdminITbot?startapp=${club.id}`;
+      document.getElementById('eitaaInviteLink').value = `https://eitaa.com/sandoghyar_app/app?startapp=${club.id}`;
+      document.getElementById('simBaleBtn').className = `py-2.5 rounded-xl text-xs font-black border transition ${state.platform === 'bale' ? 'bg-teal-600 text-white border-teal-600' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-transparent'}`;
+      document.getElementById('simEitaaBtn').className = `py-2.5 rounded-xl text-xs font-black border transition ${state.platform === 'eitaa' ? 'bg-amber-500 text-slate-950 border-amber-500' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-transparent'}`;
+
+      const planPill = document.getElementById('planPill');
+      const planDesc = document.getElementById('planDesc');
+      const upBtn = document.getElementById('upgradeBtn');
+      if (state.platform === 'eitaa') {
+        planPill.textContent = 'رایگان ایتا';
+        planPill.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
+        planDesc.textContent = 'در نسخه برنامک ایتا (ویژه رویداد برنامک‌سازی) تمام امکانات بدون محدودیت دور و بدون نیاز به درگاه پرداخت رایگان است.';
+        upBtn.classList.add('hidden');
+      } else if (club.unlocked) {
+        planPill.textContent = 'نامحدود فعال';
+        planPill.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+        planDesc.textContent = 'اشتراک دائمی این صندوق فعال شده است و تا پایان تمام دورها بدون محدودیت کار می‌کند.';
+        upBtn.classList.add('hidden');
+      } else {
+        planPill.textContent = '۳ دور اول رایگان';
+        planPill.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800';
+        planDesc.textContent = '۳ دور اول برای آشنایی و اعتماد اعضا کاملاً رایگان است. برای دور ۴ به بعد می‌توانید با یک پرداخت ۲۹۰ هزار تومانی از طریق کیف‌پول بله صندوق را برای همیشه باز کنید.';
+        upBtn.classList.remove('hidden');
+      }
+
+      renderAnalytics(club);
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // ===== Analytics (Chart.js + Matrix) =====
+    function renderAnalytics(club) {
+      const wonMap = new Map(club.draws.map(d => [d.winnerId, d.round]));
+      const labels = [];
+      const paidSeries = [];
+      const remainSeries = [];
+      const totalShares = club.members.reduce((s, m) => s + Number(m.shares || 1), 0);
+      const totalPerRound = totalShares * club.amount;
+
+      for (let r = 1; r <= club.totalRounds; r++) {
+        labels.push(`دور ${fmt(r)}`);
+        const rp = club.payments[String(r)] || {};
+        let p = 0;
+        club.members.forEach(m => { if (rp[m.id]?.paid) p += Number(m.shares || 1) * club.amount; });
+        paidSeries.push(+(p / 1e6).toFixed(2));
+        remainSeries.push(+(Math.max(0, totalPerRound - p) / 1e6).toFixed(2));
+      }
+
+      const ctx = document.getElementById('collectionChart');
+      if (ctx && window.Chart) {
+        if (chartInstance) chartInstance.destroy();
+        chartInstance = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [
+              { label: 'وصول‌شده (میلیون ت)', data: paidSeries, backgroundColor: '#10b981', borderRadius: 6 },
+              { label: 'باقی‌مانده (میلیون ت)', data: remainSeries, backgroundColor: '#fb7185', borderRadius: 6 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { font: { family: 'Vazirmatn', size: 11 } } } },
+            scales: {
+              x: { stacked: true, grid: { display: false } },
+              y: { stacked: true, beginAtZero: true }
+            }
+          }
+        });
+      }
+
+      // Matrix table
+      const tbl = document.getElementById('matrixTable');
+      const maxCols = Math.min(club.totalRounds, 12);
+      let html = `<thead><tr class="border-b border-slate-200 dark:border-slate-700 text-slate-500"><th class="py-2 pl-2 sticky right-0 bg-white dark:bg-slate-900">عضو</th>`;
+      for (let r = 1; r <= maxCols; r++) html += `<th class="py-2 px-1.5 text-center">د${fmt(r)}</th>`;
+      html += `</tr></thead><tbody class="divide-y divide-slate-100 dark:divide-slate-800">`;
+      club.members.forEach(m => {
+        html += `<tr><td class="py-2 pl-2 font-bold whitespace-nowrap sticky right-0 bg-white dark:bg-slate-900">${m.name}</td>`;
+        for (let r = 1; r <= maxCols; r++) {
+          const paid = !!club.payments[String(r)]?.[m.id]?.paid;
+          const isWinRound = wonMap.get(m.id) === r;
+          html += `<td class="py-1.5 px-1 text-center">${isWinRound ? '🏆' : (paid ? '<span class="text-emerald-500 font-black">✓</span>' : '<span class="text-slate-300 dark:text-slate-700">•</span>')}</td>`;
+        }
+        html += `</tr>`;
+      });
+      html += `</tbody>`;
+      tbl.innerHTML = html;
+    }
+
+    // ===== Modals =====
+    function openMemberModal(memberId = null) {
+      const club = getActiveClub();
+      const m = memberId ? club.members.find(x => x.id === memberId) : null;
+      document.getElementById('memberModalTitle').textContent = m ? 'ویرایش اطلاعات عضو' : 'افزودن عضو جدید';
+      document.getElementById('editMemberId').value = m ? m.id : '';
+      document.getElementById('mNameInput').value = m ? m.name : '';
+      document.getElementById('mSharesInput').value = m ? m.shares : 1;
+      document.getElementById('mPhoneInput').value = m ? (m.phone || '') : '';
+      document.getElementById('mPreWonChk').checked = !!(m && m.preWon);
+      document.getElementById('deleteMemberModalBtn').classList.toggle('hidden', !m);
+      document.getElementById('memberModal').classList.remove('hidden');
+    }
+
+    function openPayModal(memberId) {
+      const club = getActiveClub();
+      const m = club.members.find(x => x.id === memberId);
+      if (!m) return;
+      const rec = getRoundPayments(club, state.activeRound)[memberId] || {};
+      document.getElementById('payModalTitle').textContent = `قسط دور ${fmt(state.activeRound)} — ${m.name}`;
+      document.getElementById('payMemberId').value = memberId;
+      document.getElementById('payMethodInput').value = rec.method || 'کارت‌به‌کارت';
+      document.getElementById('payRefInput').value = rec.ref || '';
+      document.getElementById('payNoteInput').value = rec.note || '';
+      document.getElementById('payModal').classList.remove('hidden');
+    }
+
+    document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => {
+      document.getElementById(b.dataset.closeModal).classList.add('hidden');
+    }));
+
+    document.getElementById('openAddMemberBtn').addEventListener('click', () => openMemberModal(null));
+    document.getElementById('openBulkAddBtn').addEventListener('click', () => document.getElementById('bulkModal').classList.remove('hidden'));
+
+    document.getElementById('saveMemberModalBtn').addEventListener('click', () => {
+      const name = document.getElementById('mNameInput').value.trim();
+      const shares = Math.min(5, Math.max(0.5, Number(document.getElementById('mSharesInput').value) || 1));
+      const phone = document.getElementById('mPhoneInput').value.trim();
+      const preWon = document.getElementById('mPreWonChk').checked;
+      const editId = document.getElementById('editMemberId').value;
+      if (!name) return toast('نام عضو را وارد کنید');
+      const club = getActiveClub();
+      if (editId) {
+        const m = club.members.find(x => x.id === editId);
+        if (m) { m.name = name; m.shares = shares; m.phone = phone; m.preWon = preWon; }
+        toast('اطلاعات عضو ویرایش شد');
+      } else {
+        club.members.push({ id: 'm_' + Date.now().toString(36), name, shares, phone, preWon });
+        toast('عضو جدید اضافه شد');
+      }
+      document.getElementById('memberModal').classList.add('hidden');
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById('deleteMemberModalBtn').addEventListener('click', () => {
+      const editId = document.getElementById('editMemberId').value;
+      const club = getActiveClub();
+      club.members = club.members.filter(x => x.id !== editId);
+      document.getElementById('memberModal').classList.add('hidden');
+      saveState();
+      renderAll();
+      toast('عضو از صندوق حذف شد');
+    });
+
+    document.getElementById('saveBulkBtn').addEventListener('click', () => {
+      const lines = document.getElementById('bulkNamesInput').value.split('\n').map(s => s.trim()).filter(Boolean);
+      if (!lines.length) return toast('حداقل یک نام وارد کنید');
+      const club = getActiveClub();
+      lines.forEach((name, idx) => club.members.push({ id: 'm_' + Date.now().toString(36) + idx, name, shares: 1, phone: '', preWon: false }));
+      document.getElementById('bulkNamesInput').value = '';
+      document.getElementById('bulkModal').classList.add('hidden');
+      saveState();
+      renderAll();
+      toast(`${fmt(lines.length)} عضو به صندوق اضافه شدند`);
+    });
+
+    document.getElementById('confirmPaidBtn').addEventListener('click', () => {
+      const club = getActiveClub();
+      const id = document.getElementById('payMemberId').value;
+      const rPay = getRoundPayments(club, state.activeRound);
+      rPay[id] = {
+        paid: true,
+        method: document.getElementById('payMethodInput').value,
+        ref: document.getElementById('payRefInput').value.trim(),
+        note: document.getElementById('payNoteInput').value.trim()
+      };
+      document.getElementById('payModal').classList.add('hidden');
+      haptic();
+      saveState();
+      renderAll();
+      toast('پرداخت قسط ثبت شد');
+    });
+
+    document.getElementById('markUnpaidBtn').addEventListener('click', () => {
+      const club = getActiveClub();
+      const id = document.getElementById('payMemberId').value;
+      const rPay = getRoundPayments(club, state.activeRound);
+      rPay[id] = { paid: false };
+      document.getElementById('payModal').classList.add('hidden');
+      saveState();
+      renderAll();
+      toast('وضعیت به پرداخت‌نشده تغییر کرد');
+    });
+
+    // ===== Navigation =====
+    const ALL_VIEWS = ['ledger', 'draw', 'analytics', 'clubs', 'share'];
+    function switchView(target) {
+      ALL_VIEWS.forEach(v => document.getElementById(`view-${v}`).classList.toggle('hidden', v !== target));
+      document.querySelectorAll('.nav-btn').forEach(b => {
+        const active = b.dataset.view === target;
+        b.className = `nav-btn flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-[10px] font-bold transition ${active ? 'text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/60' : 'text-slate-500'}`;
+      });
+      if (target === 'analytics') renderAnalytics(getActiveClub());
+      haptic();
+    }
+    document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
+
+    // Search & Filter
+    document.getElementById('memberSearch').addEventListener('input', e => { state.search = e.target.value; renderAll(); });
+    document.querySelectorAll('.filter-pill').forEach(p => p.addEventListener('click', () => { state.filter = p.dataset.filter; renderAll(); }));
+    document.getElementById('onlyPaidEligibleChk').addEventListener('change', () => renderAll());
+
+    // Theme & Quick Group Reminder
+    document.getElementById('themeToggleBtn').addEventListener('click', () => { state.darkMode = !state.darkMode; saveState(); renderAll(); });
+    document.getElementById('copyCardNumBtn').addEventListener('click', () => {
+      const club = getActiveClub();
+      if (!club.cardNumber) return switchView('clubs');
+      copyText(club.cardNumber, 'شماره کارت مدیر صندوق کپی شد');
+    });
+    document.getElementById('quickReminderBtn').addEventListener('click', () => {
+      const club = getActiveClub();
+      const rPay = getRoundPayments(club, state.activeRound);
+      const unpaid = club.members.filter(m => !rPay[m.id]?.paid);
+      if (!unpaid.length) return toast('همه اعضا این دور را تسویه کرده‌اند!');
+      const lines = unpaid.map((m, i) => `${fmt(i + 1)}. ${m.name} (${fmt(Math.round(m.shares * club.amount))} ت)`).join('\n');
+      const txt = `📢 گزارش وضعیت اقساط دور ${fmt(state.activeRound)} — ${club.name}\nاعضای در انتظار واریز:\n${lines}\n\n💳 شماره کارت: ${club.cardNumber || '-'} (${club.cardHolder || '-'})\n🔗 مشاهده شفاف وضعیت: https://ble.ir/AdminITbot?startapp=${club.id}`;
+      copyText(txt, `لیست ${fmt(unpaid.length)} عضو معوقه برای گروه کپی شد`);
+    });
+
+    // ===== Provably Fair Animated Draw =====
+    document.getElementById('runDrawBtn').addEventListener('click', async () => {
+      if (isDrawing) return;
+      const club = getActiveClub();
+      const rPay = getRoundPayments(club, state.activeRound);
+      const wonIds = getWonIds(club);
+      const onlyPaid = document.getElementById('onlyPaidEligibleChk').checked;
+      const eligible = club.members.filter(m => !wonIds.has(m.id) && (!onlyPaid || rPay[m.id]?.paid));
+
+      if (club.draws.some(d => d.round === state.activeRound)) return toast('برای این دور قبلاً قرعه‌کشی انجام شده است');
+      if (!eligible.length) return toast('هیچ عضو مجازی برای قرعه‌کشی باقی نمانده است');
+      if (state.platform === 'bale' && state.activeRound > 3 && !club.unlocked) {
+        switchView('share');
+        return toast('برای دور ۴ به بعد، صندوق را ارتقا دهید');
+      }
+
+      isDrawing = true;
+      const slotEl = document.getElementById('slotDisplay');
+      slotEl.classList.add('slot-rolling');
+      document.getElementById('drawStageSub').textContent = 'در حال اجرای الگوریتم SHA-256...';
+
+      const seedInput = document.getElementById('drawSeedInput').value.trim();
+      const seed = seedInput || Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-');
+      const ts = new Date().toISOString();
+      const eligibleIds = eligible.map(e => e.id).sort().join(',');
+      const payload = `${club.id}|r=${state.activeRound}|seed=${seed}|ts=${ts}|m=${eligibleIds}`;
+      const hash = await sha256Hex(payload);
+      const winIndex = parseInt(hash.slice(0, 8), 16) % eligible.length;
+      const winner = eligible[winIndex];
+      const totalAmount = Math.round(club.members.reduce((s, m) => s + Number(m.shares || 1) * club.amount, 0));
+
+      let tick = 0;
+      const interval = setInterval(() => {
+        slotEl.textContent = eligible[tick % eligible.length].name;
+        tick++;
+        if (tick >= 20) {
+          clearInterval(interval);
+          slotEl.classList.remove('slot-rolling');
+          slotEl.textContent = `🏆 ${winner.name}`;
+          document.getElementById('drawStageSub').textContent = `مبلغ وام: ${fmt(totalAmount)} تومان • تاییدشده با SHA-256`;
+          lastDraw = { round: state.activeRound, winnerId: winner.id, winnerName: winner.name, amount: totalAmount, seed, ts, payload, hash };
+          club.draws.push(lastDraw);
+          saveState();
+          renderAll();
+          document.getElementById('winnerHashBox').textContent = `Payload: ${payload}\nSHA-256: ${hash}`;
+          document.getElementById('winnerActions').classList.remove('hidden');
+          try { window.confetti && confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } }); } catch (e) {}
+          haptic();
+          isDrawing = false;
+          toast(`مبارک باشه! برنده دور ${fmt(lastDraw.round)}: ${winner.name}`);
+        }
+      }, 75);
+    });
+
+    function drawWinnerCanvas() {
+      if (!lastDraw) return null;
+      const club = getActiveClub();
+      const canvas = document.getElementById('winnerCardCanvas');
+      canvas.classList.remove('hidden');
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 1080, 720);
+      grad.addColorStop(0, '#0f766e');
+      grad.addColorStop(1, '#064e3b');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 1080, 720);
+
+      // Decorative circles
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.beginPath(); ctx.arc(140, 120, 180, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(960, 620, 220, 0, Math.PI * 2); ctx.fill();
+
+      // White card
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(56, 56, 968, 608, 40);
+      ctx.fill();
+
+      // Gold top ribbon
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.roundRect(350, 96, 380, 52, 26);
+      ctx.fill();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 26px Vazirmatn, Tahoma, sans-serif';
+      ctx.fillText(`نتیجه رسمی قرعه‌کشی دور ${fmt(lastDraw.round)}`, 540, 132);
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = 'bold 30px Vazirmatn, Tahoma, sans-serif';
+      ctx.fillText(`${club.name}  •  ${shamsiToday()}`, 540, 212);
+
+      ctx.fillStyle = '#0f766e';
+      ctx.font = '900 72px Vazirmatn, Tahoma, sans-serif';
+      ctx.fillText(lastDraw.winnerName, 540, 340);
+
+      ctx.fillStyle = '#b45309';
+      ctx.font = 'bold 40px Vazirmatn, Tahoma, sans-serif';
+      ctx.fillText(`مبلغ وام: ${fmt(lastDraw.amount)} تومان`, 540, 435);
+
+      ctx.fillStyle = '#f1f5f9';
+      ctx.beginPath(); ctx.roundRect(120, 485, 840, 76, 20); ctx.fill();
+      ctx.fillStyle = '#334155';
+      ctx.font = 'bold 22px monospace';
+      ctx.fillText(`SHA-256: ${lastDraw.hash.slice(0, 32)}...`, 540, 531);
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = 'bold 24px Vazirmatn, Tahoma, sans-serif';
+      ctx.fillText('مدیریت شفاف با مینی‌اپ صندوق‌یار • @AdminITbot', 540, 618);
+      return canvas;
+    }
+
+    document.getElementById('makeCardBtn').addEventListener('click', () => {
+      if (!drawWinnerCanvas()) return;
+      toast('کارت تصویر HD ساخته شد');
+    });
+    document.getElementById('downloadCardBtn').addEventListener('click', () => {
+      const c = drawWinnerCanvas();
+      if (!c) return;
+      const a = document.createElement('a');
+      a.download = `sandoghyar-round-${lastDraw.round}.png`;
+      a.href = c.toDataURL('image/png');
+      a.click();
+      toast('تصویر کارت دانلود شد');
+    });
+    document.getElementById('copyProofBtn').addEventListener('click', () => {
+      if (!lastDraw) return;
+      const club = getActiveClub();
+      const txt = `🎉 نتیجه رسمی قرعه‌کشی دور ${fmt(lastDraw.round)} (${club.name})\n🏆 برنده: ${lastDraw.winnerName}\n💰 مبلغ وام: ${fmt(lastDraw.amount)} تومان\n🔐 کد اثبات شفاف (SHA-256):\n${lastDraw.hash.slice(0, 24)}\n🔗 مشاهده دفترچه صندوق: https://ble.ir/AdminITbot?startapp=${club.id}`;
+      copyText(txt, 'گزارش کامل قرعه‌کشی کپی شد');
+    });
+
+    // Independent SHA-256 Verifier
+    document.getElementById('toggleVerifierBtn').addEventListener('click', () => {
+      document.getElementById('verifierPanel').classList.toggle('hidden');
+    });
+    document.getElementById('runVerifyBtn').addEventListener('click', async () => {
+      const payload = document.getElementById('verifyPayloadInput').value.trim();
+      if (!payload) return toast('رشته Payload را وارد کنید');
+      const h = await sha256Hex(payload);
+      document.getElementById('verifyResult').textContent = `Verified SHA-256: ${h}`;
+      toast('هش SHA-256 با موفقیت محاسبه شد');
+    });
+
+    // Create Club
+    document.getElementById('createClubBtn').addEventListener('click', () => {
+      const name = document.getElementById('clubName').value.trim();
+      if (!name) return toast('نام صندوق را وارد کنید');
+      const newId = 'club_' + Date.now().toString(36);
+      state.clubs.push({
+        id: newId,
+        name,
+        amount: Math.max(50000, Number(document.getElementById('clubAmount').value) || 1000000),
+        totalRounds: Math.min(48, Math.max(2, Number(document.getElementById('clubRounds').value) || 12)),
+        dueDay: Math.min(30, Math.max(1, Number(document.getElementById('clubDueDay').value) || 5)),
+        cardHolder: document.getElementById('clubCardHolder').value.trim(),
+        cardNumber: document.getElementById('clubCardNumber').value.trim(),
+        unlocked: false,
+        members: [{ id: 'm_owner_' + Date.now().toString(36), name: document.getElementById('clubCardHolder').value.trim() || 'مدیر صندوق', shares: 1, phone: '', preWon: false }],
+        payments: { '1': {} },
+        draws: []
+      });
+      state.activeClubId = newId;
+      state.activeRound = 1;
+      document.getElementById('clubName').value = '';
+      saveState();
+      renderAll();
+      switchView('ledger');
+      toast('صندوق جدید با موفقیت ساخته شد');
+    });
+
+    // Exports & Imports
+    document.getElementById('exportCsvBtn').addEventListener('click', () => {
+      const club = getActiveClub();
+      const headers = ['نام عضو', 'تعداد سهم', 'مبلغ هر قسط', ...Array.from({ length: club.totalRounds }, (_, i) => `دور ${i + 1}`)];
+      const rows = club.members.map(m => [
+        m.name,
+        m.shares,
+        Math.round(m.shares * club.amount),
+        ...Array.from({ length: club.totalRounds }, (_, i) => club.payments[String(i + 1)]?.[m.id]?.paid ? 'پرداخت شد' : 'معوقه')
+      ]);
+      const csv = '\uFEFF' + [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${club.id}-report.csv`;
+      a.click();
+      toast('فایل اکسل فارسی (CSV) دانلود شد');
+    });
+
+    document.getElementById('exportJsonBtn').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `sandoghyar-backup-${Date.now()}.json`;
+      a.click();
+      toast('فایل بکاپ JSON دانلود شد');
+    });
+
+    document.getElementById('importJsonInput').addEventListener('change', e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!parsed || !Array.isArray(parsed.clubs) || !parsed.clubs.length) throw new Error('invalid');
+          state = parsed;
+          saveState();
+          renderAll();
+          toast('اطلاعات با موفقیت بازیابی شد');
+        } catch {
+          toast('فایل بکاپ معتبر نیست');
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    // Share & Simulator
+    document.getElementById('simBaleBtn').addEventListener('click', () => { state.platform = 'bale'; saveState(); renderAll(); toast('حالت بله فعال شد'); });
+    document.getElementById('simEitaaBtn').addEventListener('click', () => { state.platform = 'eitaa'; saveState(); renderAll(); toast('حالت رایگان ایتا فعال شد'); });
+    document.getElementById('copyBaleLinkBtn').addEventListener('click', () => copyText(document.getElementById('baleInviteLink').value, 'لینک بله کپی شد'));
+    document.getElementById('copyEitaaLinkBtn').addEventListener('click', () => copyText(document.getElementById('eitaaInviteLink').value, 'لینک ایتا کپی شد'));
+    document.getElementById('copyGroupIntroBtn').addEventListener('click', () => {
+      const club = getActiveClub();
+      const txt = `سلام دوستان عزیز 🌿\nدفترچه اقساط و قرعه‌کشی شفاف «${club.name}» روی صندوق‌یار فعال شد!\nبدون نیاز به نصب هیچ برنامه‌ای می‌توانید وضعیت قسط و قرعه‌کشی را ببینید:\n🔗 بله: https://ble.ir/AdminITbot?startapp=${club.id}\n🔗 ایتا: https://eitaa.com/sandoghyar_app/app?startapp=${club.id}`;
+      copyText(txt, 'متن معرفی گروه کپی شد');
+    });
+    document.getElementById('upgradeBtn').addEventListener('click', () => {
+      const club = getActiveClub();
+      club.unlocked = true;
+      saveState();
+      renderAll();
+      try { window.confetti && confetti({ particleCount: 60, spread: 55, origin: { y: 0.7 } }); } catch (e) {}
+      toast('شبیه‌سازی پرداخت کیف‌پول بله انجام شد — صندوق نامحدود شد!');
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>
