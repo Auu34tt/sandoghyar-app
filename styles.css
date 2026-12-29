@@ -1,0 +1,39 @@
+/* صندوق‌یار — استایل‌های اختصاصی ماژولار */
+
+body {
+  font-family: 'Vazirmatn', Tahoma, system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes spinSlot {
+  0% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+  100% { transform: translateY(0); }
+}
+
+.slot-rolling {
+  animation: spinSlot 0.14s ease-in-out infinite;
+}
+
+.glass-card {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.sync-dot-live {
+  animation: pulseDot 2s ease-in-out infinite;
+}
